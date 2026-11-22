@@ -32,7 +32,7 @@ The agent turns a plain-English request into a PostgreSQL script, grounded in th
 ## Environment
 - Windows, PowerShell, PyCharm, Python virtual environment in `.venv/`
 - PostgreSQL in Docker Desktop via `docker compose` (pinned major version, named volume)
-- Packages: `psycopg[binary]` (v3), `streamlit`, `pandas`, `plotly`, `anthropic`, `openai`, `python-dotenv`, `numpy`, `scipy`, `pyyaml`, `pytest`
+- Packages: `psycopg[binary]` (v3), `sqlglot`, `streamlit`, `pandas`, `plotly`, `anthropic`, `openai`, `python-dotenv`, `numpy`, `scipy`, `pyyaml`, `pytest`
 
 ## SQL Query Assistant Agent behaviour
 - Output: the script, a short plain-English explanation and any assumptions.
@@ -93,7 +93,7 @@ Done when: a fresh clone + `docker compose up` + `python db/seed.py` gives a pop
 Provider adapters and pricing are already in place (`agent/providers/`, `agent/pricing.py`).
 - [x] `agent/schema.py` (live schema as `agent_reader`) and `agent/grounding.py` (levels: schema / dictionary / full); system prompt in `agent/system_prompt.md`
 - [x] `agent/response.py`: parse the tagged reply (action, sql, preview_sql, explanation, assumptions)
-- [ ] `agent/safety.py`: guardrails, parsed with `sqlglot` (PostgreSQL dialect)
+- [x] `agent/safety.py`: guardrails, parsed with `sqlglot` (PostgreSQL dialect)
 - [ ] `agent/runner.py`: test-run reporting scripts as `agent_reader`, 50-row limit
 - [ ] `agent/assistant.py`: generate → check → test-run, up to 2 retries; bulk-change package built by code
 - [ ] `agent/call_log.py`: one row per model call and one per request in `logs/` (gitignored)
