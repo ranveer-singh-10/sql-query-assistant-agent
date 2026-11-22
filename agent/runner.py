@@ -59,7 +59,7 @@ def run_report(sql: str, *, limit: int = DEFAULT_ROW_LIMIT, conn: psycopg.Connec
         conn = connect("agent_reader")
     start = time.perf_counter()
     try:
-        conn.execute("BEGIN READ ONLY")
+        conn.execute("SET TRANSACTION READ ONLY")  # first statement of the transaction psycopg opens
         with conn.cursor(name="agent_test_run") as cur:
             cur.execute(strip_trailing_semicolons(sql))
             rows = cur.fetchmany(limit + 1)
