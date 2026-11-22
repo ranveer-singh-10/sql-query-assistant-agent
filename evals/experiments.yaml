@@ -1,0 +1,33 @@
+# Experiments: named grids of agent settings. The owner designs these.
+#
+# Each experiment runs every selected question in every cell of its grid (the cross product of the lists),
+# `repeats` times. A cell a model can't run (e.g. reasoning off on a model where thinking is always on) is
+# recorded as not applicable, never quietly changed.
+#
+# Fields
+#   description  what the experiment is for
+#   questions    optional: a list of question ids; default all
+#   tiers        optional: only questions in these tiers
+#   repeats      optional, default 1: runs per question per cell (for consistency)
+#   grid         model is required; the others default to the single value shown in `pilot`
+#     model      model ids from config/pricing.yaml (the provider is worked out from the id)
+#     grounding  schema | dictionary | full
+#     reasoning  off | low | high
+#     retries    0 turns retries off
+#     cache      true | false (prompt caching; OpenAI caches automatically, so this only changes Anthropic)
+#
+# Tip: a full cross product grows fast (models x grounding x reasoning x retries x cache x repeats x
+# questions). Small experiments that change one factor at a time from a baseline are usually more useful.
+#
+# Run with:  python -m evals.run <experiment> [--batch] [--max-cost 5]
+
+experiments:
+  pilot:
+    description: Plumbing check on two cheap models with the worked example questions.
+    repeats: 1
+    grid:
+      model: [claude-haiku-5-5, gpt-6-luna]
+      grounding: [full]
+      reasoning: ["off"]
+      retries: [2]
+      cache: [true]

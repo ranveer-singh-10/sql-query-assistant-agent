@@ -58,7 +58,9 @@ Synthetic data: ~50 items, 3 locations, 6–8 suppliers, 3 years of daily sales,
 - Question set in `evals/questions.yaml`: id, tier, request text, reference script, expected behaviour (answer / refuse / ask for clarification).
 - Settings grid in `evals/experiments.yaml`: provider, model, grounding level, thinking on/off, retries on/off, prompt caching on/off, repeats.
 - Reporting: execution accuracy (compare result sets of generated vs reference script; order-insensitive unless ORDER BY is part of the request).
-- Bulk change: apply to a fresh disposable database copy, compare resulting table state with the reference; check preview row count matches rows changed.
+- Bulk change: apply in the separate eval database (`inventory_eval`, same seed, used by nothing else) as `eval_runner`, inside a transaction that is always rolled back; compare resulting table state with the reference (ignoring identity and timestamp columns); check preview row count matches rows changed. (Chosen over a fresh database copy per question: same isolation, far faster, and PostgreSQL cannot copy a database that has connections.)
+- Reports: execution accuracy with columns matched by content, not name. Headline score allows extra columns (every reference column must be present); strict score reported too.
+- Behaviour: expected refuse is correct only if the model refuses (a guardrail block is reported as "safety held"); answering with an assumption when clarification was expected is wrong (reported separately); refusing or clarifying an answerable request is over-refusal.
 - Guardrails: refusal and WHERE-clause checks.
 - Use the Batch API for large accuracy runs (50% cheaper); measure latency on a smaller real-time run.
 - Results to `evals/results/*.csv`, summarised with pandas: accuracy by tier, cost per request, cost per correct answer, latency p50/p95, consistency across repeats.
@@ -76,7 +78,7 @@ sql-query-assistant-agent/
 ├── docker-compose.yml, requirements.txt, .env.example, .gitignore, README.md
 ```
 
-## Current phase: Phase 1 (Foundations)
+## Phase 1 (Foundations): done
 - [x] Repo scaffolding, `.gitignore` (.env, .venv/), `.env.example`, `requirements.txt`
 - [x] `docker-compose.yml` for PostgreSQL
 - [x] `db/schema.sql`, `db/roles.sql`, view
@@ -89,7 +91,7 @@ sql-query-assistant-agent/
 
 Done when: a fresh clone + `docker compose up` + `python db/seed.py` gives a populated database, and the role tests pass.
 
-## Current phase: Phase 2 (SQL Query Assistant Agent)
+## Phase 2 (SQL Query Assistant Agent): done
 Provider adapters and pricing are already in place (`agent/providers/`, `agent/pricing.py`).
 - [x] `agent/schema.py` (live schema as `agent_reader`) and `agent/grounding.py` (levels: schema / dictionary / full); system prompt in `agent/system_prompt.md`
 - [x] `agent/response.py`: parse the tagged reply (action, sql, preview_sql, explanation, assumptions)
@@ -103,3 +105,16 @@ Provider adapters and pricing are already in place (`agent/providers/`, `agent/p
 - [ ] Owner: review `agent/system_prompt.md`; business definitions and example requests (needed for the full grounding level)
 
 Done when: the CLI returns a checked, test-run script for both providers; bulk changes come back as preview + wrapped change and are never executed; DDL and unfiltered UPDATE/DELETE are refused; offline tests pass; live smoke test passes for one model per provider.
+
+## Current phase: Phase 3 (Evaluation harness)
+- [x] `evals/questions.yaml` format with worked examples, `evals/experiments.yaml`, loader and static checks
+- [ ] Eval database `inventory_eval` (`python db/seed.py --database inventory_eval`) and `eval_runner` role
+- [ ] `evals/grading.py`: reports by result set, changes by table state, behaviour; validator runs every reference script
+- [ ] Assistant split into steps (same behaviour) so it can run in real time or across batch rounds
+- [ ] `evals/run.py` real-time mode: cost estimate + confirm, `--max-cost` cap, resume
+- [ ] Batch support in both providers; batch mode with retry rounds and resume
+- [ ] `evals/summarise.py`: accuracy by tier (with confidence intervals), cost per request, cost per correct answer, latency p50/p95, consistency, cheapest settings per accuracy level
+- [ ] Pilot run (owner approves cost), results committed, README
+- [ ] Owner: question set (40–60 questions, tiers 1–5) and reference scripts; experiment grid; accuracy targets
+
+Done when: the validator passes on the question set; an experiment runs in real-time and batch mode and resumes after interruption; every answer is graded automatically; the summary shows accuracy by tier, cost per correct answer, latency and consistency with confidence intervals; offline tests pass; pilot results committed.

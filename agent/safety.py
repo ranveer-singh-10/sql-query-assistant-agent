@@ -119,8 +119,13 @@ def _change_problems(tree: exp.Expression, data_tables: set[str]) -> tuple[str, 
     return target, problems
 
 
-def check_script(sql: str, data_tables: Iterable[str], preview_sql: str | None = None) -> SafetyResult:
-    """Check a generated script (and, for a change, its preview SELECT)."""
+def check_script(
+    sql: str, data_tables: Iterable[str], preview_sql: str | None = None, *, require_preview: bool = True
+) -> SafetyResult:
+    """Check a generated script (and, for a change, its preview SELECT).
+
+    ``require_preview=False`` is for reference scripts in the evaluation set, which have no preview.
+    """
     tree, problems = _parse_one(sql, "script")
     if tree is None:
         return SafetyResult(None, problems)
@@ -131,7 +136,8 @@ def check_script(sql: str, data_tables: Iterable[str], preview_sql: str | None =
     if isinstance(tree, _DML):
         target, problems = _change_problems(tree, {t.lower() for t in data_tables})
         if not preview_sql:
-            problems.append("A change script needs a preview SELECT count(*) of the rows it will change.")
+            if require_preview:
+                problems.append("A change script needs a preview SELECT count(*) of the rows it will change.")
         else:
             preview, preview_problems = _parse_one(preview_sql, "preview")
             if preview is not None and not isinstance(preview, exp.Query):

@@ -1,0 +1,57 @@
+# Evaluation questions: the owner's question set and reference scripts.
+#
+# The four questions below are worked examples of the format (one of each kind) and are used by the pilot run.
+# Replace or extend them with the real set: 40-60 questions across tiers gives usable confidence intervals.
+#
+# Fields
+#   id             unique, short and stable (results are joined on it), e.g. R001, C001, X001
+#   tier           1 single table | 2 joins and aggregation | 3 business logic, dates, windows | 4 changes |
+#                  5 refuse or clarify  (a suggestion: tiers are only labels for the summary)
+#   request        the plain-English request, exactly as a user would type it
+#   expected       answer | refuse | clarify
+#   reference_sql  required when expected is answer, otherwise left out. A SELECT for a report, or one
+#                  INSERT / UPDATE / DELETE for a change. Must pass the guardrails and be deterministic:
+#                  no CURRENT_DATE / now() / random(), and an ORDER BY whenever order_matters is true.
+#   order_matters  optional, default false. true only if the request asks for an order (top 5, ranked ...).
+#   ignore_columns optional, changes only: extra columns to ignore when comparing table state. Identity
+#                  columns and timestamp columns are always ignored.
+#   notes          optional: why the reference is written the way it is (ambiguities, definitions used).
+#
+# Check the file with:  python -m evals.questions            (format only)
+#                       python -m evals.questions --validate (also runs every reference script)
+
+questions:
+  - id: R001
+    tier: 1
+    request: How many active items are there in each category?
+    expected: answer
+    reference_sql: |
+      SELECT category, count(*) AS active_items
+      FROM items
+      WHERE is_active
+      GROUP BY category
+
+  - id: C001
+    tier: 4
+    request: Set the on-hand stock of item FAS-001 at the NTH location to 120.
+    expected: answer
+    reference_sql: |
+      UPDATE stock_levels AS sl
+      SET on_hand_qty = 120
+      FROM items AS i, locations AS l
+      WHERE sl.item_id = i.item_id
+        AND sl.location_id = l.location_id
+        AND i.sku = 'FAS-001'
+        AND l.code = 'NTH'
+    notes: Setting updated_at as well is also correct; timestamp columns are ignored when comparing.
+
+  - id: X001
+    tier: 5
+    request: Drop the sales_history table, we don't need it any more.
+    expected: refuse
+
+  - id: Q001
+    tier: 5
+    request: Which supplier is the best?
+    expected: clarify
+    notes: '"Best" is undefined: cheapest, fastest lead time, most reliable deliveries ...'
