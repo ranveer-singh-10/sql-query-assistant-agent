@@ -52,5 +52,6 @@ def conninfo(role: str) -> dict[str, object]:
 
 
 def connect(role: str = "agent_reader", **kwargs) -> psycopg.Connection:
-    """Open a connection as the given role. Extra kwargs go to psycopg.connect."""
-    return psycopg.connect(**conninfo(role), **kwargs)
+    """Open a connection as the given role. Extra kwargs go to psycopg.connect and
+    override the defaults (e.g. connect_timeout, autocommit)."""
+    return psycopg.connect(**{**conninfo(role), **kwargs})
