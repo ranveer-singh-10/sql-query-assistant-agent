@@ -1,0 +1,164 @@
+# Data dictionary for the SQL Query Assistant Agent.
+# Grounding for the agent, alongside the schema read from the live database.
+# How much of this file goes into the prompt is an experiment setting.
+#
+# Drafted from db/schema.sql. Sections marked "TODO (owner)" are for business
+# definitions and example requests, which the project owner writes.
+# Synthetic data only. SQL is PostgreSQL dialect.
+
+version: 0.1
+database: inventory
+data_period:
+  sales_history: 2023-01-01 to 2025-12-31 (daily)
+  note: >
+    All data is synthetic and fixed. "Now" in the data is the end of 2025: stock levels are
+    a snapshot at 2025-12-31, current policies take effect 2026-01-01, and the baseline
+    forecast covers the 12 weeks from 2025-12-29.
+
+tables:
+  locations:
+    description: Stocking locations (distribution centre, warehouse, branch).
+    grain: one row per location
+    columns:
+      location_id: Primary key.
+      code: Short unique code (NTH, MID, STH).
+      name: Display name.
+      region: Region the location serves.
+
+  suppliers:
+    description: Suppliers that items are bought from.
+    grain: one row per supplier
+    columns:
+      supplier_id: Primary key.
+      name: Unique supplier name.
+      country: Country the supplier ships from.
+      default_lead_time_days: Supplier's usual lead time in days; items may differ.
+      min_order_value: Minimum value of an order to this supplier, in GBP.
+
+  items:
+    description: Products held in stock. Each item has one supplier.
+    grain: one row per item
+    columns:
+      item_id: Primary key.
+      sku: Unique stock code, e.g. FAS-001. Prefix shows the category.
+      name: Item description.
+      category: One of Fasteners, Electrical, Plumbing, Tools, Safety.
+      unit_of_measure: Unit that quantities are counted in (all 'each').
+      unit_cost: Purchase cost per unit, GBP.
+      unit_price: Selling price per unit, GBP.
+      supplier_id: The item's supplier (suppliers.supplier_id).
+      lead_time_days: Lead time for this item in days (use this rather than the supplier default).
+      is_active: false for discontinued items, which have no sales after 2025-06-30.
+
+  sales_history:
+    description: Units sold per item, location and day.
+    grain: one row per item, location and day, including days with zero sales
+    columns:
+      item_id: Item sold (items.item_id).
+      location_id: Location it was sold from (locations.location_id).
+      sale_date: Calendar date.
+      quantity_sold: Units sold that day; 0 when nothing sold.
+    notes:
+      - Revenue is not stored; estimate it as quantity_sold * items.unit_price (current price).
+
+  stock_levels:
+    description: On-hand stock snapshot per item and location.
+    grain: one row per item and location
+    columns:
+      item_id: Item (items.item_id).
+      location_id: Location (locations.location_id).
+      on_hand_qty: Units physically in stock.
+      updated_at: When the snapshot was taken.
+    notes:
+      - Stock on order is not stored here; it comes from open purchase_orders.
+
+  purchase_orders:
+    description: Orders placed with suppliers. One line per order (one item, one location).
+    grain: one row per purchase order
+    columns:
+      po_id: Primary key, increasing with order_date.
+      po_number: Unique order reference, e.g. PO-000123.
+      supplier_id: Supplier ordered from (suppliers.supplier_id).
+      item_id: Item ordered (items.item_id).
+      location_id: Location the stock is delivered to (locations.location_id).
+      order_date: Date the order was placed.
+      expected_date: Date delivery was due (order_date + item lead time).
+      received_date: Date delivery arrived; NULL if not received.
+      quantity_ordered: Units ordered.
+      quantity_received: Units received; less than ordered for part deliveries; 0 if open or cancelled.
+      unit_cost: Cost per unit on this order, GBP.
+      status: open, received or cancelled.
+
+  forecast_runs:
+    description: One row per forecasting run, with the method and its settings.
+    grain: one row per run
+    columns:
+      run_id: Primary key.
+      created_at: When the run was made.
+      method: Forecasting method, e.g. moving_average.
+      parameters: 'JSON settings for the method, e.g. {"window_weeks": 12, "bucket": "week"}.'
+      history_end_date: Last date of sales history the run used.
+      horizon_weeks: Number of weeks forecast.
+      notes: Free-text description.
+
+  forecasts:
+    description: Weekly forecast quantity per item and location for each run.
+    grain: one row per run, item, location and week
+    columns:
+      run_id: Forecast run (forecast_runs.run_id).
+      item_id: Item (items.item_id).
+      location_id: Location (locations.location_id).
+      week_start: Monday the forecast week starts on.
+      forecast_qty: Forecast units for the whole week.
+    notes:
+      - Discontinued items are not forecast.
+      - To compare with sales, sum sales_history by date_trunc('week', sale_date).
+
+  replenishment_policies:
+    description: >
+      History of stocking policies per item and location. Append-only: a change is a new
+      row with a later effective_from, never an update.
+    grain: one row per item, location and effective_from date
+    columns:
+      policy_id: Primary key.
+      item_id: Item (items.item_id).
+      location_id: Location (locations.location_id).
+      effective_from: Date the policy takes effect.
+      service_level: Target cycle service level, between 0 and 1 (e.g. 0.95).
+      lead_time_days: Lead time used in the calculation.
+      safety_stock: Buffer stock in units.
+      reorder_point: Reorder when stock falls to or below this many units.
+      max_stock: Order up to this level; NULL for slow-moving items (no maximum set).
+      created_by: Who created the row.
+      created_at: When the row was created.
+      notes: Free-text reason for the policy.
+
+views:
+  current_replenishment_policies:
+    description: >
+      The policy in force today for each item and location: the latest
+      replenishment_policies row with effective_from <= CURRENT_DATE. Same columns as
+      replenishment_policies. Use this, not the table, for "current" policy questions.
+    grain: one row per item and location
+
+join_paths:
+  - items.supplier_id = suppliers.supplier_id
+  - sales_history.item_id = items.item_id
+  - sales_history.location_id = locations.location_id
+  - stock_levels (item_id, location_id) = current_replenishment_policies (item_id, location_id)
+  - purchase_orders.item_id = items.item_id
+  - purchase_orders.supplier_id = suppliers.supplier_id
+  - purchase_orders.location_id = locations.location_id
+  - forecasts.run_id = forecast_runs.run_id
+  - forecasts (item_id, location_id) = items.item_id, locations.location_id
+
+# TODO (owner): business definitions. Suggested terms to define (exact rules matter for evals):
+#   below reorder point, stockout, stock cover (days), overdue purchase order, on order,
+#   available stock (on hand + on order?), slow-moving item, discontinued item,
+#   average daily demand (which period? include zero days?), sales velocity,
+#   forecast accuracy / error (MAPE? bias?), fill rate, inventory value (cost or price?).
+business_definitions: {}
+
+# TODO (owner): example requests with reference scripts, used as few-shot grounding.
+# Keep these separate from the evaluation questions in evals/questions.yaml.
+example_requests: []
