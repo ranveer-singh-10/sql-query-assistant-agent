@@ -88,3 +88,17 @@ sql-query-assistant-agent/
 - [ ] Owner: business definitions and example requests in `agent/data_dictionary.yaml`
 
 Done when: a fresh clone + `docker compose up` + `python db/seed.py` gives a populated database, and the role tests pass.
+
+## Current phase: Phase 2 (SQL Query Assistant Agent)
+Provider adapters and pricing are already in place (`agent/providers/`, `agent/pricing.py`).
+- [x] `agent/schema.py` (live schema as `agent_reader`) and `agent/grounding.py` (levels: schema / dictionary / full); system prompt in `agent/system_prompt.md`
+- [ ] `agent/response.py`: parse the tagged reply (action, sql, preview_sql, explanation, assumptions)
+- [ ] `agent/safety.py`: guardrails, parsed with `sqlglot` (PostgreSQL dialect)
+- [ ] `agent/runner.py`: test-run reporting scripts as `agent_reader`, 50-row limit
+- [ ] `agent/assistant.py`: generate → check → test-run, up to 2 retries; bulk-change package built by code
+- [ ] `agent/call_log.py`: one row per model call and one per request in `logs/` (gitignored)
+- [ ] `agent/cli.py`: `python -m agent.cli "<request>" --provider … --model …`
+- [ ] Live smoke test (`pytest -m live`, opt-in, costs money), README usage
+- [ ] Owner: review `agent/system_prompt.md`; business definitions and example requests (needed for the full grounding level)
+
+Done when: the CLI returns a checked, test-run script for both providers; bulk changes come back as preview + wrapped change and are never executed; DDL and unfiltered UPDATE/DELETE are refused; offline tests pass; live smoke test passes for one model per provider.
