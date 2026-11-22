@@ -99,7 +99,7 @@ Provider adapters and pricing are already in place (`agent/providers/`, `agent/p
 - [x] `agent/call_log.py`: one row per model call and one per request in `logs/` (gitignored)
 - [x] `agent/cli.py`: `python -m agent.cli "<request>" --provider … --model …`
 - [x] Live smoke test written (`pytest -m live`, opt-in, costs money), README usage
-- [ ] Run the live smoke test (needs owner go-ahead: real API calls)
+- [x] Run the live smoke test (passed 2026-11-22: claude-haiku-5-5 and gpt-6-luna, 6/6 first attempt, $0.002)
 - [ ] Owner: review `agent/system_prompt.md`; business definitions and example requests (needed for the full grounding level)
 
 Done when: the CLI returns a checked, test-run script for both providers; bulk changes come back as preview + wrapped change and are never executed; DDL and unfiltered UPDATE/DELETE are refused; offline tests pass; live smoke test passes for one model per provider.
