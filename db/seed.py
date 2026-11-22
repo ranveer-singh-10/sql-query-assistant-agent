@@ -2,6 +2,7 @@
 
     python db/seed.py            # fresh database only; refuses if data already exists
     python db/seed.py --reset    # drop everything and rebuild
+    python db/seed.py --database inventory_eval   # the evaluation database (created if missing)
 
 Runs as the admin/owner role (POSTGRES_USER). Steps, all in one transaction:
   1. drop existing objects, apply db/schema.sql and db/roles.sql
@@ -9,6 +10,8 @@ Runs as the admin/owner role (POSTGRES_USER). Steps, all in one transaction:
   3. generate reference data, daily sales, purchase orders, a baseline forecast,
      replenishment policies and stock levels
   4. write the ground-truth demand pattern of each item to data/item_patterns.csv
+
+The evaluation database gets exactly the same data, plus the eval_runner grading role (db/eval_roles.sql).
 
 Everything uses a fixed random seed and fixed dates (no "today"), so every rebuild is
 identical and evaluation reference answers never drift. Synthetic data only.
@@ -31,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from db.connection import connect, conninfo  # noqa: E402
+from db.connection import connect, conninfo, eval_db, main_db  # noqa: E402
 from db.policy_calc import max_stock, reorder_point, safety_stock  # noqa: E402
 
 SEED = 42
@@ -314,6 +317,14 @@ def copy_rows(cur, table: str, columns: list[str], rows) -> None:
             copy.write_row(row)
 
 
+def create_database_if_missing(name: str) -> None:
+    with connect("admin", dbname="postgres", autocommit=True) as conn:
+        exists = conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,)).fetchone()
+        if not exists:
+            print(f"Creating database {name}...")
+            conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+
+
 def has_data(conn) -> bool:
     exists = conn.execute("SELECT to_regclass('public.items') IS NOT NULL").fetchone()[0]
     return bool(exists) and conn.execute("SELECT EXISTS (SELECT 1 FROM items)").fetchone()[0]
@@ -333,9 +344,16 @@ def summary(conn) -> list[tuple[str, int, str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--reset", action="store_true", help="drop existing data and rebuild")
+    parser.add_argument("--database", default=main_db(),
+                        help=f"database to build (default {main_db()}; evaluation database: {eval_db()})")
     args = parser.parse_args()
 
-    for role in ("app_writer", "agent_reader"):
+    is_eval = args.database == eval_db()
+    if not is_eval and args.database != main_db():
+        print(f"--database must be {main_db()} or {eval_db()}")
+        return 1
+    roles = ("app_writer", "agent_reader", "eval_runner") if is_eval else ("app_writer", "agent_reader")
+    for role in roles:
         conninfo(role)  # fail early if a password is missing from .env
 
     rng = np.random.default_rng(SEED)
@@ -346,8 +364,10 @@ def main() -> int:
     policies = build_policies(rng, items, qty, days)
     stock = build_stock_levels(rng, items, policies)
 
+    create_database_if_missing(args.database)
+
     # Autocommit, so conn.transaction() below is one real transaction: all or nothing.
-    with connect("admin", autocommit=True) as conn:
+    with connect("admin", dbname=args.database, autocommit=True) as conn:
         if has_data(conn) and not args.reset:
             print("The database already has data. Run with --reset to drop it and rebuild.")
             return 1
@@ -360,7 +380,9 @@ def main() -> int:
                 cur.execute(sql.SQL("DROP TABLE IF EXISTS {} CASCADE").format(sql.Identifier(table)))
             cur.execute((ROOT / "db" / "schema.sql").read_text(encoding="utf-8"))
             cur.execute((ROOT / "db" / "roles.sql").read_text(encoding="utf-8"))
-            for role in ("app_writer", "agent_reader"):
+            if is_eval:
+                cur.execute((ROOT / "db" / "eval_roles.sql").read_text(encoding="utf-8"))
+            for role in roles:
                 cur.execute(sql.SQL("ALTER ROLE {} WITH PASSWORD {}").format(
                     sql.Identifier(role), sql.Literal(conninfo(role)["password"])))
 
@@ -409,7 +431,8 @@ def main() -> int:
         rows = summary(conn)
 
     write_patterns_csv(items)
-    print(f"\n{'table':<24}{'rows':>9}  checksum")
+    print(f"\nDatabase {args.database}")
+    print(f"{'table':<24}{'rows':>9}  checksum")
     for table, count, checksum in rows:
         print(f"{table:<24}{count:>9}  {checksum}")
     print(f"\nItem patterns written to {PATTERNS_CSV.relative_to(ROOT)}")

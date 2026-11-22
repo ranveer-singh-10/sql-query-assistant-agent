@@ -22,6 +22,7 @@ Copy-Item .env.example .env   # then fill in the API keys and database passwords
 
 docker compose up -d          # PostgreSQL 17, bound to localhost only
 python db/seed.py             # build the schema and roles, load synthetic data
+python db/seed.py --database inventory_eval   # identical copy used only by the evaluation harness
 pytest                        # offline tests, plus database tests (no API calls)
 pytest -m live                # optional: real API calls to one cheap model per provider (costs a fraction of a penny)
 ```
@@ -53,6 +54,7 @@ Every model call and request is logged to `logs/agent_calls.csv` and `logs/agent
 | admin (`POSTGRES_USER`) | `db/seed.py` only | create the schema, load data |
 | `app_writer` | Streamlit data entry | SELECT, INSERT, UPDATE on data-entry tables; INSERT on policies. No DELETE, no DDL |
 | `agent_reader` | the agent's test runs | SELECT only, read-only transactions, 5 second timeout |
+| `eval_runner` | grading change scripts | SELECT, INSERT, UPDATE, DELETE in `inventory_eval` only, always rolled back; cannot connect to the main database |
 
 ## Layout
 

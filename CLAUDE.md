@@ -108,7 +108,7 @@ Done when: the CLI returns a checked, test-run script for both providers; bulk c
 
 ## Current phase: Phase 3 (Evaluation harness)
 - [x] `evals/questions.yaml` format with worked examples, `evals/experiments.yaml`, loader and static checks
-- [ ] Eval database `inventory_eval` (`python db/seed.py --database inventory_eval`) and `eval_runner` role
+- [x] Eval database `inventory_eval` (`python db/seed.py --database inventory_eval`) and `eval_runner` role
 - [ ] `evals/grading.py`: reports by result set, changes by table state, behaviour; validator runs every reference script
 - [ ] Assistant split into steps (same behaviour) so it can run in real time or across batch rounds
 - [ ] `evals/run.py` real-time mode: cost estimate + confirm, `--max-cost` cap, resume

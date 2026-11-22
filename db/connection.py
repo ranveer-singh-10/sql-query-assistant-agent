@@ -21,6 +21,8 @@ ROLES: dict[str, tuple[str | None, str]] = {
     "admin": ("POSTGRES_USER", "POSTGRES_PASSWORD"),
     "app_writer": (None, "APP_WRITER_PASSWORD"),
     "agent_reader": (None, "AGENT_READER_PASSWORD"),
+    # Grading role for the evaluation database only (see db/eval_roles.sql); can't connect to the main one
+    "eval_runner": (None, "EVAL_RUNNER_PASSWORD"),
 }
 
 
@@ -45,7 +47,7 @@ def conninfo(role: str) -> dict[str, object]:
         # so every connection waited ~5 s for the fallback
         "host": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
         "port": int(os.environ.get("POSTGRES_PORT", "5432")),
-        "dbname": os.environ.get("POSTGRES_DB", "inventory"),
+        "dbname": main_db(),
         "user": _require(user_env) if user_env else role,
         "password": _require(password_env),
         "connect_timeout": 5,
@@ -53,7 +55,21 @@ def conninfo(role: str) -> dict[str, object]:
     }
 
 
+def main_db() -> str:
+    return os.environ.get("POSTGRES_DB", "inventory")
+
+
+def eval_db() -> str:
+    """The evaluation database: same schema and seed as the main one, used only by the harness."""
+    return os.environ.get("POSTGRES_EVAL_DB", "inventory_eval")
+
+
 def connect(role: str = "agent_reader", **kwargs) -> psycopg.Connection:
     """Open a connection as the given role. Extra kwargs go to psycopg.connect and
     override the defaults (e.g. connect_timeout, autocommit)."""
     return psycopg.connect(**{**conninfo(role), **kwargs})
+
+
+def connect_eval(role: str = "eval_runner", **kwargs) -> psycopg.Connection:
+    """Open a connection to the evaluation database."""
+    return connect(role, dbname=eval_db(), **kwargs)
