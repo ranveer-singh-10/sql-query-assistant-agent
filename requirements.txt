@@ -10,7 +10,13 @@ python-dotenv==1.2.4
 psycopg[binary]==3.3.9
 numpy==2.5.5
 
+# Evaluation analysis
+pandas==3.1.1
+scipy==1.18.1
+
+# Front end
+streamlit==1.67.0
+plotly==7.1.0
+
 # Tests
 pytest==9.2.0
-
-# Still to add in later phases: streamlit, pandas, plotly, scipy
