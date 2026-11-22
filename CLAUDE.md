@@ -97,7 +97,7 @@ Provider adapters and pricing are already in place (`agent/providers/`, `agent/p
 - [x] `agent/runner.py`: test-run reporting scripts as `agent_reader`, 50-row limit
 - [x] `agent/assistant.py`: generate → check → test-run, up to 2 retries; bulk-change package built by code
 - [x] `agent/call_log.py`: one row per model call and one per request in `logs/` (gitignored)
-- [ ] `agent/cli.py`: `python -m agent.cli "<request>" --provider … --model …`
+- [x] `agent/cli.py`: `python -m agent.cli "<request>" --provider … --model …`
 - [ ] Live smoke test (`pytest -m live`, opt-in, costs money), README usage
 - [ ] Owner: review `agent/system_prompt.md`; business definitions and example requests (needed for the full grounding level)
 
