@@ -77,12 +77,14 @@ sql-query-assistant-agent/
 ```
 
 ## Current phase: Phase 1 (Foundations)
-- [ ] Repo scaffolding, `.gitignore` (.env, .venv/), `.env.example`, `requirements.txt`
-- [ ] `docker-compose.yml` for PostgreSQL
-- [ ] `db/schema.sql`, `db/roles.sql`, view
-- [ ] `db/policy_calc.py` and `db/seed.py` (including baseline forecast and policies)
-- [ ] `tests/test_roles.py`: `agent_reader` cannot INSERT/UPDATE/DELETE; long queries time out
-- [ ] Draft `agent/data_dictionary.yaml` from the schema (owner adds business definitions)
-- [ ] README stub with setup steps
+- [x] Repo scaffolding, `.gitignore` (.env, .venv/), `.env.example`, `requirements.txt`
+- [x] `docker-compose.yml` for PostgreSQL
+- [x] `db/schema.sql`, `db/roles.sql`, view
+- [x] `db/policy_calc.py` and `db/seed.py` (including baseline forecast and policies)
+- [x] `tests/test_roles.py`: `agent_reader` cannot INSERT/UPDATE/DELETE; long queries time out
+- [x] Draft `agent/data_dictionary.yaml` from the schema (owner adds business definitions)
+- [x] README stub with setup steps
+- [ ] Verify against a live database: `docker compose up -d`, `python db/seed.py`, role tests pass (waiting on Docker Desktop install)
+- [ ] Owner: business definitions and example requests in `agent/data_dictionary.yaml`
 
 Done when: a fresh clone + `docker compose up` + `python db/seed.py` gives a populated database, and the role tests pass.
