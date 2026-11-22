@@ -1,0 +1,88 @@
+# CLAUDE.md: SQL Query Assistant Agent
+
+## What this project is
+A public portfolio project whose headline is an **evaluation of cost vs accuracy across Claude and OpenAI models and configurations** for the **SQL Query Assistant Agent**.
+
+### Providers
+- One provider interface (`agent/providers/base.py`) with two adapters: `anthropic_provider.py` and `openai_provider.py`. The agent, grader and harness never call an SDK directly.
+- Each adapter returns the same result shape: script, explanation, input/output/cached/reasoning tokens, latency, raw response id.
+- Same system prompt, grounding and request text for both providers. If a provider-specific prompt tweak is ever used, log it as a separate experiment setting.
+- Map reasoning settings to a shared off/low/high scale per provider, and record the provider-native value too.
+- Compare **cost**, not token counts: the two providers use different tokenisers.
+- Prompt caching works differently (Anthropic: explicit `cache_control`; OpenAI: automatic for repeated prefixes). Log cached tokens from each response's usage data.
+- Both providers' Batch APIs are supported by the harness.
+
+The agent turns a plain-English request into a PostgreSQL script, grounded in the database schema and a data dictionary. Around it: a PostgreSQL database of **synthetic** inventory data, an evaluation harness, and a Streamlit front end (SQL Query Assistant, Results, later Add data and Dashboards).
+
+## How we work
+- **You (Claude Code) write all the code**, including the agent, safety checks, evaluation harness, database setup and front end. The owner is not using this project to learn programming.
+- The owner's role: experiment design, the evaluation question set and reference scripts, business definitions in the data dictionary, accuracy targets, and interpreting results.
+- Use plan mode for anything touching more than one or two files; wait for approval before editing.
+- Explain design choices and trade-offs briefly in plain English (accuracy, cost, latency, reliability, security). Flag anything an interviewer might ask about.
+- Ask before installing new packages; add them to `requirements.txt`.
+- Keep commits small, one logical change each, with clear messages.
+- Use UK English in comments, docs and UI text.
+
+## Ground rules (never break these)
+- **Synthetic data only.** Never add real company or customer data, and no EazyStock-specific logic, formats or naming. Forecasting and safety stock use generic textbook methods.
+- **Secrets live in `.env` only** (Anthropic API key, OpenAI API key, database passwords). Never hard-code, print or commit them. Keep `.env.example` up to date.
+- **SQL is PostgreSQL dialect** everywhere.
+- **Model prices live in `config/pricing.yaml`** (both providers) with a "last checked" date and source URL, never hard-coded. Check the official pricing page before each experiment run.
+
+## Environment
+- Windows, PowerShell, PyCharm, Python virtual environment in `.venv/`
+- PostgreSQL in Docker Desktop via `docker compose` (pinned major version, named volume)
+- Packages: `psycopg[binary]` (v3), `streamlit`, `pandas`, `plotly`, `anthropic`, `openai`, `python-dotenv`, `numpy`, `scipy`, `pyyaml`, `pytest`
+
+## SQL Query Assistant Agent behaviour
+- Output: the script, a short plain-English explanation and any assumptions.
+- Grounding: schema read from the live database, plus `agent/data_dictionary.yaml` (descriptions, business definitions, join paths, example requests and scripts). How much grounding is included is an experiment setting.
+- **Reporting** scripts (SELECT / WITH … SELECT): test-run as `agent_reader` with a row limit; on error, feed the error back to Claude for a limited number of retries.
+- **Bulk change** scripts (INSERT / UPDATE / DELETE): shown only, never executed by the app. Each comes with a preview SELECT (row count), the change wrapped in `BEGIN; … ROLLBACK;` with `-- COMMIT;` commented out, and a plain-English summary.
+- Guardrails: refuse DDL and destructive commands (DROP, TRUNCATE, ALTER, GRANT…); every UPDATE/DELETE needs a WHERE clause; only data tables may be targeted; policy changes are new rows with a new `effective_from`.
+- Every call logs: model, settings, input/output/cache tokens, cost (from `config/pricing.yaml`), latency, retries, and outcome.
+
+## Database design
+Roles (least privilege):
+- `app_writer`: SELECT, INSERT, UPDATE on data-entry tables; INSERT on `replenishment_policies`. No DELETE, no DDL.
+- `agent_reader`: SELECT only, read-only transactions, statement timeout (e.g. 5s).
+- Admin/owner role only for schema creation and seeding.
+
+Tables: `locations`, `suppliers`, `items`, `sales_history` (daily), `stock_levels`, `purchase_orders`, `forecast_runs`, `forecasts`, `replenishment_policies`, plus view `current_replenishment_policies` (latest row per item and location via `DISTINCT ON`). Column details are in the project brief.
+
+Constraints: no negative quantities, service level 0 < x < 1, reorder_point >= safety_stock, max_stock >= reorder_point when set.
+
+Synthetic data: ~50 items, 3 locations, 6–8 suppliers, 3 years of daily sales, mixed demand patterns (steady, seasonal, trending, slow-moving). Fixed random seed. Item patterns go in `data/item_patterns.csv`, not the database. One baseline forecast run (12-week moving average, 12 weeks ahead). Policies from textbook safety stock (z × σ daily demand × √lead time) and reorder point (mean daily demand × lead time + safety stock), with service level targets varying by category.
+
+## Evaluation harness
+- Question set in `evals/questions.yaml`: id, tier, request text, reference script, expected behaviour (answer / refuse / ask for clarification).
+- Settings grid in `evals/experiments.yaml`: provider, model, grounding level, thinking on/off, retries on/off, prompt caching on/off, repeats.
+- Reporting: execution accuracy (compare result sets of generated vs reference script; order-insensitive unless ORDER BY is part of the request).
+- Bulk change: apply to a fresh disposable database copy, compare resulting table state with the reference; check preview row count matches rows changed.
+- Guardrails: refusal and WHERE-clause checks.
+- Use the Batch API for large accuracy runs (50% cheaper); measure latency on a smaller real-time run.
+- Results to `evals/results/*.csv`, summarised with pandas: accuracy by tier, cost per request, cost per correct answer, latency p50/p95, consistency across repeats.
+
+## Folder layout
+```
+sql-query-assistant-agent/
+├── db/            # schema.sql, roles.sql, seed.py, policy_calc.py
+├── agent/         # SQL Query Assistant Agent, safety checks, data_dictionary.yaml, providers/
+├── evals/         # questions.yaml, experiments.yaml, harness, results/
+├── config/        # pricing.yaml
+├── app/           # Streamlit: Home.py, pages/
+├── data/          # item_patterns.csv
+├── tests/
+├── docker-compose.yml, requirements.txt, .env.example, .gitignore, README.md
+```
+
+## Current phase: Phase 1 (Foundations)
+- [ ] Repo scaffolding, `.gitignore` (.env, .venv/), `.env.example`, `requirements.txt`
+- [ ] `docker-compose.yml` for PostgreSQL
+- [ ] `db/schema.sql`, `db/roles.sql`, view
+- [ ] `db/policy_calc.py` and `db/seed.py` (including baseline forecast and policies)
+- [ ] `tests/test_roles.py`: `agent_reader` cannot INSERT/UPDATE/DELETE; long queries time out
+- [ ] Draft `agent/data_dictionary.yaml` from the schema (owner adds business definitions)
+- [ ] README stub with setup steps
+
+Done when: a fresh clone + `docker compose up` + `python db/seed.py` gives a populated database, and the role tests pass.
