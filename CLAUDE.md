@@ -92,7 +92,7 @@ Done when: a fresh clone + `docker compose up` + `python db/seed.py` gives a pop
 ## Current phase: Phase 2 (SQL Query Assistant Agent)
 Provider adapters and pricing are already in place (`agent/providers/`, `agent/pricing.py`).
 - [x] `agent/schema.py` (live schema as `agent_reader`) and `agent/grounding.py` (levels: schema / dictionary / full); system prompt in `agent/system_prompt.md`
-- [ ] `agent/response.py`: parse the tagged reply (action, sql, preview_sql, explanation, assumptions)
+- [x] `agent/response.py`: parse the tagged reply (action, sql, preview_sql, explanation, assumptions)
 - [ ] `agent/safety.py`: guardrails, parsed with `sqlglot` (PostgreSQL dialect)
 - [ ] `agent/runner.py`: test-run reporting scripts as `agent_reader`, 50-row limit
 - [ ] `agent/assistant.py`: generate → check → test-run, up to 2 retries; bulk-change package built by code
