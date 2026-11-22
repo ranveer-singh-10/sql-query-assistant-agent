@@ -41,7 +41,9 @@ def conninfo(role: str) -> dict[str, object]:
         raise ValueError(f"Unknown role {role!r}; expected one of {sorted(ROLES)}")
     user_env, password_env = ROLES[role]
     return {
-        "host": os.environ.get("POSTGRES_HOST", "localhost"),
+        # 127.0.0.1, not localhost: on Windows "localhost" tries IPv6 first, and the container only listens on IPv4,
+        # so every connection waited ~5 s for the fallback
+        "host": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
         "port": int(os.environ.get("POSTGRES_PORT", "5432")),
         "dbname": os.environ.get("POSTGRES_DB", "inventory"),
         "user": _require(user_env) if user_env else role,
