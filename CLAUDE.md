@@ -84,7 +84,7 @@ sql-query-assistant-agent/
 - [x] `tests/test_roles.py`: `agent_reader` cannot INSERT/UPDATE/DELETE; long queries time out
 - [x] Draft `agent/data_dictionary.yaml` from the schema (owner adds business definitions)
 - [x] README stub with setup steps
-- [ ] Verify against a live database: `docker compose up -d`, `python db/seed.py`, role tests pass (waiting on Docker Desktop install)
+- [x] Verify against a live database: `docker compose up -d`, `python db/seed.py`, role tests pass (verified 2026-11-22, PostgreSQL 17)
 - [ ] Owner: business definitions and example requests in `agent/data_dictionary.yaml`
 
 Done when: a fresh clone + `docker compose up` + `python db/seed.py` gives a populated database, and the role tests pass.
