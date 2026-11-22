@@ -13,7 +13,7 @@ data_period:
   note: >
     All data is synthetic and fixed. "Now" in the data is the end of 2025: stock levels are
     a snapshot at 2025-12-31, current policies take effect 2026-01-01, and the baseline
-    forecast covers the 12 weeks from 2025-12-29.
+    forecast covers the 12 months January to December 2026.
 
 tables:
   locations:
@@ -96,23 +96,24 @@ tables:
       run_id: Primary key.
       created_at: When the run was made.
       method: Forecasting method, e.g. moving_average.
-      parameters: 'JSON settings for the method, e.g. {"window_weeks": 12, "bucket": "week"}.'
+      parameters: 'JSON settings for the method, e.g. {"window_months": 3, "bucket": "month"}.'
       history_end_date: Last date of sales history the run used.
-      horizon_weeks: Number of weeks forecast.
+      horizon_months: Number of calendar months forecast.
       notes: Free-text description.
 
   forecasts:
-    description: Weekly forecast quantity per item and location for each run.
-    grain: one row per run, item, location and week
+    description: Monthly forecast quantity per item and location for each run.
+    grain: one row per run, item, location and calendar month
     columns:
       run_id: Forecast run (forecast_runs.run_id).
       item_id: Item (items.item_id).
       location_id: Location (locations.location_id).
-      week_start: Monday the forecast week starts on.
-      forecast_qty: Forecast units for the whole week.
+      month_start: First day of the forecast month, e.g. 2026-01-01.
+      forecast_qty: Forecast units for the whole calendar month.
     notes:
       - Discontinued items are not forecast.
-      - To compare with sales, sum sales_history by date_trunc('week', sale_date).
+      - To compare with sales, sum sales_history by date_trunc('month', sale_date)::date.
+      - Months differ in length (28 to 31 days); the baseline does not adjust for this.
 
   replenishment_policies:
     description: >

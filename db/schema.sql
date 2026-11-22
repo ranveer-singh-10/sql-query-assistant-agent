@@ -95,18 +95,18 @@ CREATE TABLE forecast_runs (
     method            text    NOT NULL,
     parameters        jsonb   NOT NULL DEFAULT '{}'::jsonb,
     history_end_date  date    NOT NULL,
-    horizon_weeks     integer NOT NULL CHECK (horizon_weeks > 0),
+    horizon_months    integer NOT NULL CHECK (horizon_months > 0),
     notes             text
 );
 
--- Weekly forecast quantity; week_start is a Monday.
+-- Monthly forecast quantity; month_start is the first day of the calendar month.
 CREATE TABLE forecasts (
     run_id        integer NOT NULL REFERENCES forecast_runs (run_id),
     item_id       integer NOT NULL REFERENCES items (item_id),
     location_id   integer NOT NULL REFERENCES locations (location_id),
-    week_start    date    NOT NULL CHECK (extract(isodow FROM week_start) = 1),
+    month_start   date    NOT NULL CHECK (extract(day FROM month_start) = 1),
     forecast_qty  numeric(12, 2) NOT NULL CHECK (forecast_qty >= 0),
-    PRIMARY KEY (run_id, item_id, location_id, week_start)
+    PRIMARY KEY (run_id, item_id, location_id, month_start)
 );
 
 -- ---------------------------------------------------------------------------

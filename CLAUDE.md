@@ -52,7 +52,7 @@ Tables: `locations`, `suppliers`, `items`, `sales_history` (daily), `stock_level
 
 Constraints: no negative quantities, service level 0 < x < 1, reorder_point >= safety_stock, max_stock >= reorder_point when set.
 
-Synthetic data: ~50 items, 3 locations, 6–8 suppliers, 3 years of daily sales, mixed demand patterns (steady, seasonal, trending, slow-moving). Fixed random seed. Item patterns go in `data/item_patterns.csv`, not the database. One baseline forecast run (12-week moving average, 12 weeks ahead). Policies from textbook safety stock (z × σ daily demand × √lead time) and reorder point (mean daily demand × lead time + safety stock), with service level targets varying by category.
+Synthetic data: ~50 items, 3 locations, 6–8 suppliers, 3 years of daily sales, mixed demand patterns (steady, seasonal, trending, slow-moving). Fixed random seed. Item patterns go in `data/item_patterns.csv`, not the database. Forecasts are monthly (calendar months). One baseline forecast run (3-month moving average of monthly demand, 12 months ahead). Policies from textbook safety stock (z × σ daily demand × √lead time) and reorder point (mean daily demand × lead time + safety stock), with service level targets varying by category.
 
 ## Evaluation harness
 - Question set in `evals/questions.yaml`: id, tier, request text, reference script, expected behaviour (answer / refuse / ask for clarification).

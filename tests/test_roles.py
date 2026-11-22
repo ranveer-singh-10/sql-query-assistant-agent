@@ -149,8 +149,8 @@ def test_writer_can_insert_policy_row(writer):
         "DELETE FROM purchase_orders WHERE po_id = 1",
         "UPDATE replenishment_policies SET safety_stock = 0 WHERE policy_id = 1",
         "DELETE FROM replenishment_policies WHERE policy_id = 1",
-        "INSERT INTO forecasts (run_id, item_id, location_id, week_start, forecast_qty) "
-        "VALUES (1, 1, 1, '2030-01-07', 1)",
+        "INSERT INTO forecasts (run_id, item_id, location_id, month_start, forecast_qty) "
+        "VALUES (1, 1, 1, '2030-01-01', 1)",
         "TRUNCATE stock_levels",
         "DROP TABLE stock_levels",
         "ALTER TABLE items ADD COLUMN sneaky int",

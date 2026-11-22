@@ -40,9 +40,9 @@ HISTORY_END = date(2025, 12, 31)          # 3 years of daily sales (2024 is a le
 DISCONTINUED_AFTER = date(2025, 6, 30)    # last sales date for discontinued items
 OLD_POLICY_FROM = date(2025, 1, 1)
 CURRENT_POLICY_FROM = date(2026, 1, 1)
-FORECAST_HISTORY_END = date(2025, 12, 28)  # Sunday: last complete week of history
-FORECAST_WINDOW_WEEKS = 12
-FORECAST_HORIZON_WEEKS = 12
+FORECAST_HISTORY_END = HISTORY_END        # end of a complete calendar month
+FORECAST_WINDOW_MONTHS = 3
+FORECAST_HORIZON_MONTHS = 12
 MAX_STOCK_COVER_DAYS = 28
 SEED_TIMESTAMP = datetime(2025, 12, 31, 23, 0, tzinfo=timezone.utc)
 
@@ -254,19 +254,22 @@ def build_policies(rng, items, qty, days) -> list[tuple]:
 
 
 def build_forecasts(items, qty, days, run_id: int) -> list[tuple]:
-    """12-week moving average of weekly demand, held flat for 12 weeks ahead."""
-    end = days.index(FORECAST_HISTORY_END) + 1
-    start = end - FORECAST_WINDOW_WEEKS * 7
-    first_week = FORECAST_HISTORY_END + timedelta(days=1)  # a Monday
+    """3-month moving average of monthly demand totals, held flat for 12 months ahead."""
+    month_index = np.array([d.year * 12 + d.month - 1 for d in days])
+    last = FORECAST_HISTORY_END.year * 12 + FORECAST_HISTORY_END.month - 1
+    window = [last - k for k in range(FORECAST_WINDOW_MONTHS)]
+    horizon = [date((m // 12), m % 12 + 1, 1)
+               for m in range(last + 1, last + 1 + FORECAST_HORIZON_MONTHS)]
     rows = []
     for item in items:
         if not item.is_active:
             continue
         for j in range(len(LOCATIONS)):
-            weekly = qty[item.item_id - 1, j, start:end].reshape(FORECAST_WINDOW_WEEKS, 7).sum(axis=1)
-            value = round(float(weekly.mean()), 2)
-            for w in range(FORECAST_HORIZON_WEEKS):
-                rows.append((run_id, item.item_id, j + 1, first_week + timedelta(weeks=w), value))
+            series = qty[item.item_id - 1, j]
+            monthly = [series[month_index == m].sum() for m in window]
+            value = round(float(np.mean(monthly)), 2)
+            for month_start in horizon:
+                rows.append((run_id, item.item_id, j + 1, month_start, value))
     return rows
 
 
@@ -393,12 +396,12 @@ def main() -> int:
 
             run_id = cur.execute(
                 "INSERT INTO forecast_runs (created_at, method, parameters, history_end_date, "
-                "horizon_weeks, notes) VALUES (%s, %s, %s, %s, %s, %s) RETURNING run_id",
+                "horizon_months, notes) VALUES (%s, %s, %s, %s, %s, %s) RETURNING run_id",
                 (SEED_TIMESTAMP, "moving_average",
-                 json.dumps({"window_weeks": FORECAST_WINDOW_WEEKS, "bucket": "week"}),
-                 FORECAST_HISTORY_END, FORECAST_HORIZON_WEEKS,
-                 "Baseline: 12-week moving average of weekly demand, held flat")).fetchone()[0]
-            copy_rows(cur, "forecasts", ["run_id", "item_id", "location_id", "week_start", "forecast_qty"],
+                 json.dumps({"window_months": FORECAST_WINDOW_MONTHS, "bucket": "month"}),
+                 FORECAST_HISTORY_END, FORECAST_HORIZON_MONTHS,
+                 "Baseline: 3-month moving average of monthly demand, held flat")).fetchone()[0]
+            copy_rows(cur, "forecasts", ["run_id", "item_id", "location_id", "month_start", "forecast_qty"],
                       build_forecasts(items, qty, days, run_id))
 
         cur = conn.cursor()
