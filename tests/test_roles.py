@@ -155,11 +155,19 @@ def test_writer_can_insert_policy_row(writer):
         "DROP TABLE stock_levels",
         "ALTER TABLE items ADD COLUMN sneaky int",
         "CREATE TABLE sneaky (id int)",
-        "GRANT SELECT ON items TO PUBLIC",
     ],
 )
 def test_writer_cannot_delete_or_change_structure(writer, statement):
     expect_error(writer, statement, errors.InsufficientPrivilege)
+
+
+def test_writer_cannot_grant_privileges(writer):
+    # PostgreSQL does not raise here: a GRANT without grant option only warns
+    # "no privileges were granted". So check the outcome, not the error.
+    writer.execute("GRANT SELECT ON items TO PUBLIC")
+    assert writer.execute(
+        "SELECT has_table_privilege('public', 'items', 'SELECT')"
+    ).fetchone()[0] is False
 
 
 # ---------------------------------------------------------------------------
