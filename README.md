@@ -4,7 +4,7 @@ An agent that turns plain-English requests into PostgreSQL scripts, grounded in 
 
 All data is **synthetic**: an inventory database of 50 items, 3 locations and 7 suppliers with three years of daily sales, purchase orders, a baseline forecast and textbook replenishment policies.
 
-> Work in progress. The database, the agent (usable from the command line) and the evaluation harness are in place; the Streamlit front end follows.
+> Work in progress. The database, the agent, the evaluation harness and the Streamlit app (SQL Query Assistant and Results pages) are in place; data entry and dashboards follow.
 
 ## Setup (Windows, PowerShell)
 
@@ -27,12 +27,23 @@ pytest                        # offline tests, plus database tests (no API calls
 pytest -m live                # optional: real API calls to one cheap model per provider (costs a fraction of a penny)
 ```
 
-## Trying the agent
+## The app
+
+```powershell
+streamlit run app/Home.py      # opens http://127.0.0.1:8501 (local only)
+```
+
+- **Home**: whether the database and each model provider are ready, and this session's spending.
+- **SQL Query Assistant**: type a request (or pick an example), choose the model, reasoning, grounding, retries, prompt caching and whether scripts are checked against the database, and watch each attempt as it happens. Reports show the test-run rows. Change scripts are never run: you get the preview count, the change wrapped in `BEGIN; … ROLLBACK;` and a `.sql` download. Each browser session has a spending limit (`APP_SESSION_BUDGET_USD` in `.env`, default $0.50).
+- **Results**: pick evaluation runs and compare accuracy against cost per setting, with confidence intervals, the cost/accuracy frontier, accuracy by tier and every wrong answer with its SQL.
+
+## Trying the agent from the command line
 
 ```powershell
 python -m agent.cli "Which items are below their reorder point at each location?"
 python -m agent.cli "Raise the service level for Safety items at NTH to 0.98 from 1 February 2026" --model gpt-6.1-terra
 python -m agent.cli "..." --grounding dictionary --reasoning low --retries 0 --no-cache
+python -m agent.cli "..." --no-validate   # generate and check with the guardrails only; nothing touches the database
 ```
 
 For each request the agent:
@@ -40,8 +51,10 @@ For each request the agent:
 1. sends the system prompt (instructions in `agent/system_prompt.md`, the live schema and, depending on `--grounding`, the data dictionary) and the request to the chosen model;
 2. reads the reply: an answer, a question back to you, or a refusal;
 3. checks the script with the guardrails in `agent/safety.py` (parsed with sqlglot): no DDL or permission changes, one statement, every UPDATE/DELETE filtered, policies insert-only;
-4. **reporting** scripts are test-run as `agent_reader` and the first rows shown; **change** scripts are never run: only the preview count is, and the change is shown wrapped in `BEGIN; … ROLLBACK;` with `-- COMMIT;` commented out;
+4. **reporting** scripts are test-run as `agent_reader` and the first rows shown; **change** scripts are never run: they are compiled with `PREPARE` (parsed, not executed) to catch errors, only the preview count is run, and the change is shown wrapped in `BEGIN; … ROLLBACK;` with `-- COMMIT;` commented out;
 5. on a problem in 2–4, feeds it back to the model and retries (default 2 retries).
+
+With database checks off (`--no-validate`, the app toggle, or `validate: [false]` in an experiment), step 4 is skipped entirely, as in a deployment that never runs generated SQL; the guardrails and the change wrapper still apply. Experiments can compare both, to measure what the checks are worth.
 
 Every model call and request is logged to `logs/agent_calls.csv` and `logs/agent_requests.csv` with tokens, cost (from `config/pricing.yaml`), latency, retries and outcome.
 
@@ -84,6 +97,7 @@ db/      schema.sql, roles.sql, seed.py, policy_calc.py, connection.py
 agent/   assistant loop, guardrails, test-run runner, grounding, system prompt, CLI, provider adapters
          (real time and batch), data_dictionary.yaml
 evals/   questions.yaml, experiments.yaml, grading, runner (real time and batch), summariser, results/
+app/     Streamlit: Home.py (entry point), app_pages/, services.py, charts.py
 config/  pricing.yaml (model prices, with source and date checked)
 data/    item_patterns.csv (ground-truth demand pattern per item)
 tests/
