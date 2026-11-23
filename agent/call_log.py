@@ -10,6 +10,7 @@ The columns are fixed, so files from different runs can be concatenated with pan
 from __future__ import annotations
 
 import csv
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,9 @@ if TYPE_CHECKING:
 LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
 CALLS_FILE = "agent_calls.csv"
 REQUESTS_FILE = "agent_requests.csv"
+
+# Requests can run in parallel (the app compares models side by side); one writer at a time keeps rows whole
+_WRITE_LOCK = threading.Lock()
 
 SETTING_FIELDS = ["provider", "model", "grounding", "reasoning", "cache", "retries", "validate", "row_limit"]
 
@@ -97,5 +101,7 @@ def request_row(result: AgentResult) -> dict[str, Any]:
 
 
 def log_result(result: AgentResult, log_dir: Path = LOG_DIR) -> None:
-    _append(log_dir / CALLS_FILE, CALL_FIELDS, call_rows(result))
-    _append(log_dir / REQUESTS_FILE, REQUEST_FIELDS, [request_row(result)])
+    calls, request = call_rows(result), [request_row(result)]
+    with _WRITE_LOCK:
+        _append(log_dir / CALLS_FILE, CALL_FIELDS, calls)
+        _append(log_dir / REQUESTS_FILE, REQUEST_FIELDS, request)
