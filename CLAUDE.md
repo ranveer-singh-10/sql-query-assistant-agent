@@ -38,7 +38,7 @@ The agent turns a plain-English request into a PostgreSQL script, grounded in th
 - Output: the script, a short plain-English explanation and any assumptions.
 - Grounding: schema read from the live database, plus `agent/data_dictionary.yaml` (descriptions, business definitions, join paths, example requests and scripts). How much grounding is included is an experiment setting.
 - **Reporting** scripts (SELECT / WITH … SELECT): test-run as `agent_reader` with a row limit; on error, feed the error back to Claude for a limited number of retries.
-- **Bulk change** scripts (INSERT / UPDATE / DELETE): shown only, never executed by the app. Each comes with a preview SELECT (row count), the change wrapped in `BEGIN; … ROLLBACK;` with `-- COMMIT;` commented out, and a plain-English summary.
+- **Bulk change** scripts (INSERT / UPDATE / DELETE): shown only, never executed by the app; compiled with `PREPARE` as `agent_reader` to catch errors (parse analysis only, nothing runs). Each comes with a preview SELECT (row count), the change wrapped in `BEGIN; … ROLLBACK;` with `-- COMMIT;` commented out, and a plain-English summary.
 - Guardrails: refuse DDL and destructive commands (DROP, TRUNCATE, ALTER, GRANT…); every UPDATE/DELETE needs a WHERE clause; only data tables may be targeted; policy changes are new rows with a new `effective_from`.
 - Every call logs: model, settings, input/output/cache tokens, cost (from `config/pricing.yaml`), latency, retries, and outcome.
 
@@ -114,7 +114,7 @@ Done when: the CLI returns a checked, test-run script for both providers; bulk c
 - [x] `evals/run.py` real-time mode: cost estimate + confirm, `--max-cost` cap, resume
 - [x] Batch support in both providers; batch mode with retry rounds and resume
 - [x] `evals/summarise.py`: accuracy by tier (with confidence intervals), cost per request, cost per correct answer, latency p50/p95, consistency, cheapest settings per accuracy level
-- [ ] Pilot run (owner approves cost), results committed, README
+- [x] Pilot run (owner approved), results committed, README. Prices checked 2026-11-23 (all match; OpenAI 12h cache write corrected to 2.5x). Run 1 (pilot-20261123-052645): 7/8, found change scripts weren't compiled, fixed with PREPARE. Run 2 (pilot-20261123-052847): 8/8, $0.001.
 - [ ] Owner: question set (40–60 questions, tiers 1–5) and reference scripts; experiment grid; accuracy targets
 
 Done when: the validator passes on the question set; an experiment runs in real-time and batch mode and resumes after interruption; every answer is graded automatically; the summary shows accuracy by tier, cost per correct answer, latency and consistency with confidence intervals; offline tests pass; pilot results committed.

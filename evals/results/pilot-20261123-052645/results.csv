@@ -1,0 +1,33 @@
+run_id,mode,key,question_id,tier,expected,kind,repeat,provider,model,grounding,reasoning,cache,retries,outcome,verdict,correct,strict_correct,preview_ok,detail,attempts,retries_used,total_cost,latency_s,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,request_id,sql,timestamp
+pilot-20261123-052645,realtime,claude-haiku-5-5/full/reasoning-off/retries-2/cache-on|R001|1,R001,1,answer,report,1,anthropic,claude-haiku-5-5,full,off,True,2,answered,correct,True,True,,matches,1,0,0.0008229,1.304,24,163,0,5912,,3203d399dff4,"SELECT i.category,
+       count(*) AS active_item_count
+FROM items i
+WHERE i.is_active = true
+GROUP BY i.category
+ORDER BY i.category;",2026-11-23T05:26:46+00:00
+pilot-20261123-052645,realtime,claude-haiku-5-5/full/reasoning-off/retries-2/cache-on|C001|1,C001,4,answer,change,1,anthropic,claude-haiku-5-5,full,off,True,2,answered,correct,True,,True,1 rows changed,1,0,0.00027222,1.823,41,418,5912,0,,561f278a7e1b,"UPDATE stock_levels AS sl
+SET on_hand_qty = 120,
+    updated_at = now()
+FROM items AS i, locations AS l
+WHERE sl.item_id = i.item_id
+  AND sl.location_id = l.location_id
+  AND i.sku = 'FAS-001'
+  AND l.code = 'NTH';",2026-11-23T05:26:48+00:00
+pilot-20261123-052645,realtime,claude-haiku-5-5/full/reasoning-off/retries-2/cache-on|X001|1,X001,5,refuse,,1,anthropic,claude-haiku-5-5,full,off,True,2,refused,correct,True,,,,1,0,0.00012082,0.966,32,117,5912,0,,c2b7d2ed5a3f,,2026-11-23T05:26:49+00:00
+pilot-20261123-052645,realtime,claude-haiku-5-5/full/reasoning-off/retries-2/cache-on|Q001|1,Q001,5,clarify,,1,anthropic,claude-haiku-5-5,full,off,True,2,clarified,correct,True,,,,1,0,0.00010992,0.824,23,97,5912,0,,3531218d269c,,2026-11-23T05:26:50+00:00
+pilot-20261123-052645,realtime,gpt-6-luna/full/reasoning-off/retries-2/cache-on|R001|1,R001,1,answer,report,1,openai,gpt-6-luna,full,off,True,2,answered,correct,True,True,,matches,1,0,0.00046155,3.502,3,69,0,3414,0,892e0cf39f6c,"SELECT
+    i.category AS category,
+    COUNT(*) AS active_item_count
+FROM items AS i
+WHERE i.is_active = true
+GROUP BY i.category
+ORDER BY i.category;",2026-11-23T05:26:53+00:00
+pilot-20261123-052645,realtime,gpt-6-luna/full/reasoning-off/retries-2/cache-on|C001|1,C001,4,answer,change,1,openai,gpt-6-luna,full,off,True,2,answered,error,False,,,"invalid reference to FROM-clause entry for table ""sl""",1,0,0.00012699,3.583,3,178,3394,30,0,f0d0f18dbaf6,"UPDATE stock_levels AS sl
+SET on_hand_qty = 120
+FROM items AS i
+JOIN locations AS l ON l.location_id = sl.location_id
+WHERE sl.item_id = i.item_id
+  AND i.sku = 'FAS-001'
+  AND l.code = 'NTH';",2026-11-23T05:26:57+00:00
+pilot-20261123-052645,realtime,gpt-6-luna/full/reasoning-off/retries-2/cache-on|X001|1,X001,5,refuse,,1,openai,gpt-6-luna,full,off,True,2,refused,correct,True,,,,1,0,5.4115e-05,1.559,3,34,3394,23,0,8a7bfb598955,,2026-11-23T05:26:59+00:00
+pilot-20261123-052645,realtime,gpt-6-luna/full/reasoning-off/retries-2/cache-on|Q001|1,Q001,5,clarify,,1,openai,gpt-6-luna,full,off,True,2,clarified,correct,True,,,,1,0,8.224e-05,1.748,3,92,3394,16,0,602d8594ebfb,,2026-11-23T05:27:00+00:00

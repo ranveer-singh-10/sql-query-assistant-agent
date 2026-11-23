@@ -1,0 +1,41 @@
+{
+  "run_id": "pilot-20261123-052847",
+  "experiment": "pilot",
+  "description": "Plumbing check on two cheap models with the worked example questions.",
+  "mode": "realtime",
+  "started": "2026-11-23T05:28:47+00:00",
+  "git_commit": "eb612d6c25da8d88737a2624af3733ccc209ab99",
+  "git_dirty": true,
+  "questions_sha256": "cd6fe8f6bc9fdb2fad3b3c74da9a9d0c1ac88a0dcb794edf64a3a5e6bff55363",
+  "question_ids": [
+    "R001",
+    "C001",
+    "X001",
+    "Q001"
+  ],
+  "repeats": 1,
+  "cells": [
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "grounding": "full",
+      "reasoning": "off",
+      "cache": true,
+      "retries": 2,
+      "row_limit": 50
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6-luna",
+      "grounding": "full",
+      "reasoning": "off",
+      "cache": true,
+      "retries": 2,
+      "row_limit": 50
+    }
+  ],
+  "pricing_last_checked": {
+    "anthropic": "2026-11-23",
+    "openai": "2026-11-23"
+  }
+}
