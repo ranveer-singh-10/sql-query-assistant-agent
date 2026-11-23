@@ -1,0 +1,12 @@
+# Streamlit settings for this project (no secrets here; those stay in .env)
+
+[server]
+# Local only: the app is not reachable from the network
+address = "127.0.0.1"
+headless = false
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+primaryColor = "#2b5fa8"

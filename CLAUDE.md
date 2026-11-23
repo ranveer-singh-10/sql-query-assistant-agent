@@ -73,7 +73,7 @@ sql-query-assistant-agent/
 ├── agent/         # SQL Query Assistant Agent, safety checks, data_dictionary.yaml, providers/
 ├── evals/         # questions.yaml, experiments.yaml, harness, results/
 ├── config/        # pricing.yaml
-├── app/           # Streamlit: Home.py, pages/
+├── app/           # Streamlit: Home.py (entry, st.navigation), app_pages/, services.py
 ├── data/          # item_patterns.csv
 ├── tests/
 ├── docker-compose.yml, requirements.txt, .env.example, .gitignore, README.md
@@ -119,3 +119,14 @@ Done when: the CLI returns a checked, test-run script for both providers; bulk c
 - [ ] Owner: question set (40–60 questions, tiers 1–5) and reference scripts; experiment grid; accuracy targets
 
 Done when: the validator passes on the question set; an experiment runs in real-time and batch mode and resumes after interruption; every answer is graded automatically; the summary shows accuracy by tier, cost per correct answer, latency and consistency with confidence intervals; offline tests pass; pilot results committed.
+
+## Current phase: Phase 4a (Streamlit front end)
+Run with `streamlit run app/Home.py` (bound to 127.0.0.1). Pages in `app/app_pages/` (not `pages/`, which triggers Streamlit's old auto-discovery). Logic stays in agent/ and evals/; pages only lay out.
+- [x] `validate` setting (database checks on/off) in agent, CLI, experiment grid and summaries
+- [x] App skeleton: entry point with navigation, `.streamlit/config.toml`, `app/services.py`, Home page (database and API key status, session spend)
+- [ ] SQL Query Assistant page: settings sidebar (incl. "Check scripts against the database"), live progress per attempt, report rows, change preview + wrapped script + .sql download (never run), attempt history, session history, spend cap (`APP_SESSION_BUDGET_USD`, default $0.50)
+- [ ] Results page: run picker, accuracy/cost table, cost vs accuracy chart with CIs and frontier, accuracy by tier, verdicts, wrong answers with SQL
+- [ ] README, headless check of the running app
+- Phase 4b (after owner business definitions): Add data (fixed parameterised forms as `app_writer`, main database only), Dashboards
+
+Done when: all three pages open; a request shows live progress and its test-run (or no checks when the toggle is off) for both providers; a change shows preview + wrapped script and nothing runs; the spend cap blocks a request that would exceed it; Results shows the pilot runs with the chart; all tests pass with no API calls.
