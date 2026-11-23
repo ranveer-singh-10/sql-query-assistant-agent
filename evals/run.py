@@ -232,12 +232,11 @@ def result_row(run_id: str, mode: str, item: Item, result: AgentResult | None, g
         return row
     usage = result.total_usage()
     reasoning = [a.call.usage.reasoning_tokens for a in result.attempts]
-    latency = [a.call.latency_s for a in result.attempts]
     row.update(
         outcome=result.outcome, verdict=grade.verdict, correct=grade.correct, strict_correct=grade.strict_correct,
         preview_ok=grade.preview_ok, detail=grade.detail, attempts=len(result.attempts),
         retries_used=result.retries_used, total_cost=result.total_cost,
-        latency_s=None if any(x is None for x in latency) else round(sum(latency), 3),
+        latency_s=None if result.total_latency_s is None else round(result.total_latency_s, 3),
         reasoning_tokens=None if any(r is None for r in reasoning) else sum(reasoning),
         request_id=result.request_id, sql=result.sql, **usage,
     )

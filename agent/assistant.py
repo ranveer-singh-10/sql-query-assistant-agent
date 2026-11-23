@@ -122,9 +122,10 @@ class AgentResult:
         return sum(c["total_cost"] for c in costs)
 
     @property
-    def total_latency_s(self) -> float:
-        """Model time across all attempts (excludes the test-runs)."""
-        return sum(a.call.latency_s for a in self.attempts)
+    def total_latency_s(self) -> float | None:
+        """Model time across all attempts (excludes the test-runs); None for batch calls."""
+        latencies = [a.call.latency_s for a in self.attempts]
+        return None if any(x is None for x in latencies) else sum(latencies)
 
     def total_usage(self) -> dict[str, int]:
         keys = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")

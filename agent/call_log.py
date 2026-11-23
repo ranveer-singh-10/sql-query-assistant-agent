@@ -74,7 +74,7 @@ def request_row(result: AgentResult) -> dict[str, Any]:
         "attempts": len(result.attempts),
         "retries_used": result.retries_used,
         "total_cost": result.total_cost,
-        "total_latency_s": round(result.total_latency_s, 3),
+        "total_latency_s": None if result.total_latency_s is None else round(result.total_latency_s, 3),
         **usage,
         "preview_count": result.change.preview_count if result.change else None,
         "rows_returned": len(result.run.rows) if result.run and result.run.ok else None,
