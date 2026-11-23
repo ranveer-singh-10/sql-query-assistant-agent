@@ -135,23 +135,72 @@ def data_tables() -> list[str]:
     return table_names(load_schema())
 
 
+@dataclass
+class LaneError:
+    """A model that failed at the provider (after the SDK's own retries); the other models still show.
+
+    Defined here, not in the page: Streamlit re-runs the page script on every interaction, which would make a
+    new class each time, and an error kept in session state would then fail isinstance checks."""
+
+    settings: AgentSettings
+    message: str
+    outcome: str = "api_error"
+
+
 def model_provider(name: str):
     """The provider the assistant calls (tests replace this with a fake)."""
     return get_provider(name)
 
 
-def make_assistant(settings: AgentSettings):
-    """An Assistant for these settings. Test-runs use this session's agent_reader connection; with database
-    checks off, no connection is opened at all."""
+def open_reader() -> psycopg.Connection:
+    """A separate agent_reader connection, for one model running in parallel with others (the caller closes it)."""
+    return connect("agent_reader")
+
+
+def make_assistant(settings: AgentSettings, conn: psycopg.Connection | None = None):
+    """An Assistant for these settings. Test-runs use ``conn`` if given, otherwise this session's agent_reader
+    connection; with database checks off, no connection is used at all. Call from the script thread: it reads
+    cached Streamlit data (the system prompt and table names)."""
     from agent.assistant import Assistant
 
+    if settings.validate and conn is None:
+        conn = reader_connection()
     return Assistant(
         settings,
         provider=model_provider(settings.provider),
         system_prompt=system_prompt(settings.grounding),
         data_tables=data_tables(),
-        conn=reader_connection() if settings.validate else None,
+        conn=conn if settings.validate else None,
     )
+
+
+def agreement(results: dict[str, object]) -> list[tuple[str, str, str]]:
+    """For each pair of answered reports with test-run rows, (a, b, verdict) using the grader's rules (columns
+    matched by content, numbers to 2 decimal places, row order ignored). Verdicts: "same", "a has extra
+    columns" / "b has extra columns" (same rows otherwise), "different"."""
+    from evals.grading import ResultSet, compare_results, normalise
+
+    sets = {}
+    for label, r in results.items():
+        run = getattr(r, "run", None)
+        if getattr(r, "outcome", None) == "answered" and run is not None and run.ok:
+            sets[label] = ResultSet(run.columns, [tuple(normalise(v) for v in row) for row in run.rows])
+    labels = list(sets)
+    out = []
+    for i, a in enumerate(labels):
+        for b in labels[i + 1:]:
+            b_covers_a, strict, _ = compare_results(sets[a], sets[b])
+            a_covers_b = compare_results(sets[b], sets[a])[0]
+            if strict:
+                verdict = "same"
+            elif b_covers_a:
+                verdict = f"{b} has extra columns"
+            elif a_covers_b:
+                verdict = f"{a} has extra columns"
+            else:
+                verdict = "different"
+            out.append((a, b, verdict))
+    return out
 
 
 # ---------------------------------------------------------------------------

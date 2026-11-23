@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -22,14 +24,25 @@ CHANGE = ("<action>answer</action><sql>UPDATE stock_levels SET on_hand_qty = 120
 
 
 class FakeProvider:
-    def __init__(self, replies):
+    """Replies in order (thread-safe, since compare mode calls it from several threads). Models listed in
+    ``fail_models`` raise, as a provider outage would."""
+
+    def __init__(self, replies, fail_models=()):
         self.replies = list(replies)
+        self.fail_models = set(fail_models)
         self.calls = 0
+        self.models = []
+        self.lock = threading.Lock()
 
     def complete(self, model, system, user, *, reasoning, max_tokens, cache):
-        self.calls += 1
+        with self.lock:
+            self.calls += 1
+            self.models.append(model)
+            if model in self.fail_models:
+                raise ConnectionError("provider unavailable")
+            text = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
         return ProviderResult(
-            provider="anthropic", model=model, text=self.replies.pop(0), stop_reason="end_turn",
+            provider="anthropic", model=model, text=text, stop_reason="end_turn",
             usage=Usage(input_tokens=20, output_tokens=30, cache_read_tokens=5000), cost={"total_cost": 0.002},
             latency_s=0.8, response_id="r", reasoning=reasoning, reasoning_native={}, cache=cache,
         )
@@ -40,8 +53,8 @@ def fake(monkeypatch):
     """Patch everything that would reach a model or the database."""
     state = {"provider": None, "db_calls": [], "compiled": []}
 
-    def use(*replies):
-        state["provider"] = FakeProvider(replies)
+    def use(*replies, fail_models=()):
+        state["provider"] = FakeProvider(replies, fail_models)
         return state
 
     monkeypatch.setattr(services, "model_provider", lambda name: state["provider"])
@@ -50,6 +63,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(services, "data_tables", lambda: ["locations", "stock_levels", "items"])
     monkeypatch.setattr(services, "estimate_cost", lambda settings: 0.002)
     monkeypatch.setattr(services, "reader_connection", lambda: None)
+    monkeypatch.setattr(services, "open_reader", lambda: None)
     monkeypatch.setattr(services, "session_budget", lambda: 0.50)
 
     def run_report(sql, *, limit, conn):
@@ -82,7 +96,7 @@ def open_page():
 
 def ask(at, text, validate=True):
     if not validate:
-        at.toggle(key="validate").set_value(False).run()
+        at.toggle(key="validate_0").set_value(False).run()
     at.text_area(key="request").input(text)
     at.button[0].click().run()
     assert not at.exception, at.exception
@@ -155,5 +169,69 @@ def test_empty_request(fake):
 
 def test_reasoning_options_follow_the_model(fake):
     at = open_page()
-    at.selectbox(key="model").select("claude-opus-5-5 (Anthropic)").run()
-    assert at.selectbox(key="reasoning").options == ["low", "high"]
+    at.selectbox(key="model_0").select("claude-opus-5-5 (Anthropic)").run()
+    assert at.selectbox(key="reasoning_0").options == ["low", "high"]
+
+
+# ---------- Comparing models ----------
+
+
+def compare(at, n, text, models=None):
+    at.radio(key="lanes").set_value(n).run()
+    for i, model in enumerate(models or []):
+        at.selectbox(key=f"model_{i}").select(model).run()
+    return ask(at, text)
+
+
+def test_compare_same_model_twice_side_by_side(fake):
+    state = fake(REPORT)
+    sonnet = "claude-sonnet-5-5 (Anthropic)"
+    at = compare(open_page(), 2, "List location codes", [sonnet, sonnet])
+    assert state["provider"].models == ["claude-sonnet-5-5", "claude-sonnet-5-5"]
+    assert [h.value for h in at.subheader][:2] == ["A · claude-sonnet-5-5", "B · claude-sonnet-5-5"]
+    assert any("A and B: same" in i.value for i in at.info)
+    table = next(df.value for df in at.dataframe if "Settings" in df.value.columns)
+    assert list(table["Model"]) == ["A · claude-sonnet-5-5", "B · claude-sonnet-5-5"]
+    assert at.session_state.spent == pytest.approx(0.004)
+
+
+def test_compare_three_models_runs_all_three(fake):
+    state = fake(REPORT)
+    at = compare(open_page(), 3, "List location codes")
+    assert sorted(state["provider"].models) == sorted(["claude-sonnet-5-5", "gpt-6.1-terra", "claude-haiku-5-5"])
+    assert [h.value for h in at.subheader][:3] == [
+        "A · claude-sonnet-5-5", "B · gpt-6.1-terra", "C · claude-haiku-5-5"]
+    assert any("A and B: same; A and C: same; B and C: same" in i.value for i in at.info)
+
+
+def test_compare_one_provider_failing_doesnt_stop_the_others(fake):
+    state = fake(REPORT, fail_models={"gpt-6.1-terra"})
+    at = compare(open_page(), 2, "List location codes")
+    assert any("provider returned an error" in e.value and "provider unavailable" in e.value for e in at.error)
+    assert at.success[0].value == "Answered"
+    assert at.session_state.spent == pytest.approx(0.002)  # only the model that answered cost anything
+
+
+def test_compare_spend_limit_counts_every_model(fake, monkeypatch):
+    state = fake(REPORT)
+    monkeypatch.setattr(services, "session_budget", lambda: 0.003)  # one model fits, two don't
+    at = compare(open_page(), 2, "List location codes")
+    assert state["provider"].calls == 0
+    assert "limit" in at.error[0].value
+
+
+def test_agreement_verdicts():
+    from agent.assistant import AgentResult, AgentSettings
+    from agent.response import AgentReply
+
+    def answered(columns, rows):
+        return AgentResult("id", "t", "r", AgentSettings("anthropic", "m"), "answered", kind="report",
+                           reply=AgentReply("answer", sql="SELECT 1"),
+                           run=RunResult(ok=True, columns=columns, rows=rows))
+
+    base = answered(["code"], [("MID",), ("NTH",)])
+    wider = answered(["code", "name"], [("NTH", "North"), ("MID", "Midlands")])
+    other = answered(["code"], [("STH",), ("NTH",)])
+    refused = AgentResult("id", "t", "r", AgentSettings("anthropic", "m"), "refused")
+    assert services.agreement({"A": base, "B": wider, "C": other, "D": refused}) == [
+        ("A", "B", "B has extra columns"), ("A", "C", "different"), ("B", "C", "different")]
