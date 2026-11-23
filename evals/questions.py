@@ -159,6 +159,7 @@ def load_experiments(path: Path = EXPERIMENTS_PATH, questions: list[Question] | 
         reasonings = [_reasoning(r) for r in _as_list(grid.get("reasoning"), ["off"])]
         retries = _as_list(grid.get("retries"), [2])
         caches = _as_list(grid.get("cache"), [True])
+        validates = _as_list(grid.get("validate"), [True])
         for g in groundings:
             if g not in GROUNDING_LEVELS:
                 problems.append(f"experiment {name}: unknown grounding {g!r}")
@@ -166,13 +167,14 @@ def load_experiments(path: Path = EXPERIMENTS_PATH, questions: list[Question] | 
             if r not in REASONING_LEVELS:
                 problems.append(f"experiment {name}: unknown reasoning {r!r}")
         cells = []
-        for model, g, r, k, c in itertools.product(models, groundings, reasonings, retries, caches):
+        for model, g, r, k, c, v in itertools.product(models, groundings, reasonings, retries, caches, validates):
             try:
                 provider = provider_for(model)
             except ValueError as exc:
                 problems.append(f"experiment {name}: {exc}")
                 continue
-            cells.append(AgentSettings(provider, model, grounding=g, reasoning=r, retries=int(k), cache=bool(c)))
+            cells.append(AgentSettings(provider, model, grounding=g, reasoning=r, retries=int(k), cache=bool(c),
+                                       validate=bool(v)))
 
         ids = [str(i) for i in _as_list(spec.get("questions"), list(by_id))]
         unknown = [i for i in ids if i not in by_id]

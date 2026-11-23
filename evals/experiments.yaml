@@ -15,6 +15,9 @@
 #     reasoning  off | low | high
 #     retries    0 turns retries off
 #     cache      true | false (prompt caching; OpenAI caches automatically, so this only changes Anthropic)
+#     validate   true | false: whether the agent checks its scripts against the database (test-runs
+#                reports, compiles changes, runs the preview count) and retries on errors. false is
+#                generation plus guardrails only. Grading always runs the scripts either way.
 #
 # Tip: a full cross product grows fast (models x grounding x reasoning x retries x cache x repeats x
 # questions). Small experiments that change one factor at a time from a baseline are usually more useful.
@@ -31,3 +34,4 @@ experiments:
       reasoning: ["off"]
       retries: [2]
       cache: [true]
+      validate: [true]

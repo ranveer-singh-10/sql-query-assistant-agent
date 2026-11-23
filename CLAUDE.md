@@ -39,6 +39,7 @@ The agent turns a plain-English request into a PostgreSQL script, grounded in th
 - Grounding: schema read from the live database, plus `agent/data_dictionary.yaml` (descriptions, business definitions, join paths, example requests and scripts). How much grounding is included is an experiment setting.
 - **Reporting** scripts (SELECT / WITH … SELECT): test-run as `agent_reader` with a row limit; on error, feed the error back to Claude for a limited number of retries.
 - **Bulk change** scripts (INSERT / UPDATE / DELETE): shown only, never executed by the app; compiled with `PREPARE` as `agent_reader` to catch errors (parse analysis only, nothing runs). Each comes with a preview SELECT (row count), the change wrapped in `BEGIN; … ROLLBACK;` with `-- COMMIT;` commented out, and a plain-English summary.
+- `validate` setting (default on): off means no database checks at all (no test-run, compile check or preview count), as in the owner's production version, which never runs generated SQL. Guardrails and the change wrapper still apply. CLI `--no-validate`; app toggle; experiment grid key.
 - Guardrails: refuse DDL and destructive commands (DROP, TRUNCATE, ALTER, GRANT…); every UPDATE/DELETE needs a WHERE clause; only data tables may be targeted; policy changes are new rows with a new `effective_from`.
 - Every call logs: model, settings, input/output/cache tokens, cost (from `config/pricing.yaml`), latency, retries, and outcome.
 
@@ -56,7 +57,7 @@ Synthetic data: ~50 items, 3 locations, 6–8 suppliers, 3 years of daily sales,
 
 ## Evaluation harness
 - Question set in `evals/questions.yaml`: id, tier, request text, reference script, expected behaviour (answer / refuse / ask for clarification).
-- Settings grid in `evals/experiments.yaml`: provider, model, grounding level, thinking on/off, retries on/off, prompt caching on/off, repeats.
+- Settings grid in `evals/experiments.yaml`: provider, model, grounding level, thinking on/off, retries on/off, prompt caching on/off, database checks on/off (`validate`), repeats.
 - Reporting: execution accuracy (compare result sets of generated vs reference script; order-insensitive unless ORDER BY is part of the request).
 - Bulk change: apply in the separate eval database (`inventory_eval`, same seed, used by nothing else) as `eval_runner`, inside a transaction that is always rolled back; compare resulting table state with the reference (ignoring identity and timestamp columns); check preview row count matches rows changed. (Chosen over a fresh database copy per question: same isolation, far faster, and PostgreSQL cannot copy a database that has connections.)
 - Reports: execution accuracy with columns matched by content, not name. Headline score allows extra columns (every reference column must be present); strict score reported too.

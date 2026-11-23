@@ -142,3 +142,9 @@ def test_project_files_pass_format_checks(capsys):
     assert main([]) == 0
     out = capsys.readouterr().out
     assert "experiment pilot:" in out and "All checks passed." in out
+
+
+def test_grid_validate_dimension(tmp_path, questions):
+    path = write(tmp_path, "e.yaml", "experiments:\n  v:\n    grid: {model: [gpt-6-luna], validate: [true, false]}\n")
+    cells = load_experiments(path, questions)["v"].cells
+    assert [c.validate for c in cells] == [True, False]

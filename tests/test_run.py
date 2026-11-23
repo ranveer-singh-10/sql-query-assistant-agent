@@ -148,3 +148,11 @@ def test_stale_pricing_warning():
     assert stale_pricing({"anthropic"}, today=date(2026, 11, 23)) == []
     warnings = stale_pricing({"openai"}, today=date(2026, 12, 31))
     assert len(warnings) == 1 and "openai prices were last checked" in warnings[0]
+
+
+def test_cell_id_marks_no_db_checks_and_keeps_old_keys():
+    from evals.run import cell_id
+
+    assert cell_id(HAIKU) == "claude-haiku-5-5/full/reasoning-off/retries-2/cache-on"
+    no_checks = AgentSettings("anthropic", "claude-haiku-5-5", grounding="full", validate=False)
+    assert cell_id(no_checks).endswith("/no-db-checks")

@@ -88,3 +88,22 @@ def test_cli_writes_summary(results, monkeypatch, capsys):
     assert "★ gpt-6-luna" in text and "1 not applicable, 1 API errors" in text
     assert "over_refusal" in text  # listed under wrong answers
     assert (results / "summary.csv").exists()
+
+
+def test_validate_splits_settings_and_old_runs_count_as_checked(tmp_path):
+    run_dir = tmp_path / "run2"
+    run_dir.mkdir()
+    rows = [row("gpt-6-luna", "Q1", 1, True, 0.001), row("gpt-6-luna", "Q1", 1, False, 0.001)]
+    rows[1]["validate"] = False
+    rows[0]["validate"] = True
+    append_rows(run_dir, rows)
+    s = summarise(load_results([run_dir]))
+    assert sorted(s["validate"]) == [False, True]
+    assert any("db checks off" in x for x in s["setting"])
+
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "results.csv").write_text(
+        (run_dir / "results.csv").read_text(encoding="utf-8").replace(",validate,", ",legacy,"), encoding="utf-8")
+    df = load_results([old])
+    assert df["validate"].all()

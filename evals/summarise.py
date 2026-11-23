@@ -27,13 +27,16 @@ from scipy.stats import binomtest
 
 from evals.run import RESULTS_DIR
 
-SETTING_COLUMNS = ["mode", "provider", "model", "grounding", "reasoning", "retries", "cache"]
+SETTING_COLUMNS = ["mode", "provider", "model", "grounding", "reasoning", "retries", "cache", "validate"]
 EXCLUDED_OUTCOMES = ("not_applicable", "api_error")
 
 
 def load_results(run_dirs: list[Path]) -> pd.DataFrame:
     frames = [pd.read_csv(d / "results.csv") for d in run_dirs]
     df = pd.concat(frames, ignore_index=True)
+    if "validate" not in df:  # runs from before the validate setting always checked against the database
+        df["validate"] = True
+    df["validate"] = df["validate"].map(lambda v: True if pd.isna(v) else _truthy(v))
     # Booleans come back from CSV as text or NaN
     for col in ("correct", "strict_correct", "preview_ok"):
         df[col] = df[col].map({True: True, False: False, "True": True, "False": False})
@@ -47,10 +50,15 @@ def wilson(k: int, n: int) -> tuple[float, float]:
     return ci.low, ci.high
 
 
+def _truthy(value) -> bool:
+    return str(value) in ("True", "true", "1")
+
+
 def _setting(row: pd.Series) -> str:
-    cache = "cache on" if str(row["cache"]) in ("True", "true", "1") else "cache off"
+    cache = "cache on" if _truthy(row["cache"]) else "cache off"
     return (f"{row['model']} · {row['grounding']} · reasoning {row['reasoning']} · "
-            f"retries {row['retries']} · {cache} · {row['mode']}")
+            f"retries {row['retries']} · {cache} · db checks {'on' if _truthy(row.get('validate', True)) else 'off'} · "
+            f"{row['mode']}")
 
 
 def summarise(df: pd.DataFrame) -> pd.DataFrame:

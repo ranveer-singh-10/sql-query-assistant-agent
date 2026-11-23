@@ -40,7 +40,7 @@ PRICING_MAX_AGE_DAYS = 7
 
 RESULT_FIELDS = [
     "run_id", "mode", "key", "question_id", "tier", "expected", "kind", "repeat",
-    "provider", "model", "grounding", "reasoning", "cache", "retries",
+    "provider", "model", "grounding", "reasoning", "cache", "retries", "validate",
     "outcome", "verdict", "correct", "strict_correct", "preview_ok", "detail",
     "attempts", "retries_used", "total_cost", "latency_s",
     "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens",
@@ -58,7 +58,8 @@ _CHARS_PER_TOKEN = 2.5  # Claude's tokeniser on this prompt; OpenAI's needs fewe
 # ---------------------------------------------------------------------------
 
 def cell_id(s: AgentSettings) -> str:
-    return f"{s.model}/{s.grounding}/reasoning-{s.reasoning}/retries-{s.retries}/cache-{'on' if s.cache else 'off'}"
+    cid = f"{s.model}/{s.grounding}/reasoning-{s.reasoning}/retries-{s.retries}/cache-{'on' if s.cache else 'off'}"
+    return cid if s.validate else cid + "/no-db-checks"  # earlier runs' keys stay unchanged
 
 
 @dataclass(frozen=True)
