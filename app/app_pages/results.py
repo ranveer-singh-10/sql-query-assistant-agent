@@ -131,6 +131,14 @@ def evaluation_runs() -> None:
             st.caption(f"Showing the first 50 of {len(wrong)}. The full list is in each run's results.csv.")
 
 
+def expander_text(text, limit: int = 80) -> str:
+    """One line of plain text for an expander label: line breaks flattened, Markdown characters escaped."""
+    flat = " ".join(str(text).split())
+    if len(flat) > limit:
+        flat = flat[:limit].rstrip() + "…"
+    return "".join("\\" + c if c in "\\`*_#[]()<>~|$" else c for c in flat)
+
+
 def manual_scores() -> None:
     scores = load_scores(services.scores_path())
     if scores.empty:
@@ -167,7 +175,8 @@ def manual_scores() -> None:
     flagged = scores[scores["score"] != "correct"].sort_values("scored_at", ascending=False)
     st.subheader(f"Scored wrong or partly correct ({len(flagged)})")
     for row in flagged.head(50).itertuples():
-        with st.expander(f"{SCORES[row.score]} · {row.model} · {str(row.request)[:80]}"):
+        label = f"{SCORES.get(row.score, str(row.score))} · {row.model} · {expander_text(row.request)}"
+        with st.expander(f"{label} · {row.request_id}"):
             if isinstance(row.note, str) and row.note:
                 st.markdown(f"**Your note:** {row.note}")
             st.markdown(f"**Request:** {row.request}")
@@ -178,6 +187,10 @@ def manual_scores() -> None:
 
 runs_tab, manual_tab = st.tabs(["Evaluation runs", "Manual scores"])
 with manual_tab:
-    manual_scores()
+    # A damaged or hand-edited scores file must not take the evaluation runs down with it.
+    try:
+        manual_scores()
+    except Exception as exc:
+        st.error(f"Couldn't read `evals/manual_scores.csv`: {exc}", icon=":material/error:")
 with runs_tab:
     evaluation_runs()
