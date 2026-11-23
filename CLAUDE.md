@@ -110,7 +110,7 @@ Done when: the CLI returns a checked, test-run script for both providers; bulk c
 - [x] `evals/questions.yaml` format with worked examples, `evals/experiments.yaml`, loader and static checks
 - [x] Eval database `inventory_eval` (`python db/seed.py --database inventory_eval`) and `eval_runner` role
 - [x] `evals/grading.py`: reports by result set, changes by table state, behaviour; validator runs every reference script
-- [ ] Assistant split into steps (same behaviour) so it can run in real time or across batch rounds
+- [x] Assistant split into steps (same behaviour) so it can run in real time or across batch rounds
 - [ ] `evals/run.py` real-time mode: cost estimate + confirm, `--max-cost` cap, resume
 - [ ] Batch support in both providers; batch mode with retry rounds and resume
 - [ ] `evals/summarise.py`: accuracy by tier (with confidence intervals), cost per request, cost per correct answer, latency p50/p95, consistency, cheapest settings per accuracy level

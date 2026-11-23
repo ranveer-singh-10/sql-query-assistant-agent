@@ -205,34 +205,33 @@ class Assistant:
         return self._data_tables
 
     def ask(self, request: str) -> AgentResult:
-        result = AgentResult(
-            request_id=uuid.uuid4().hex[:12],
-            timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            request=request,
-            settings=self.settings,
-            outcome="format_error",
-        )
-        user = request_message(request)
-        for number in range(1, self.settings.retries + 2):
-            call = self.provider.complete(
-                self.settings.model,
-                self.system_prompt,
-                user,
-                reasoning=self.settings.reasoning,
-                max_tokens=self.settings.max_tokens,
-                cache=self.settings.cache,
+        """Answer one request in real time: call the model until done, then log."""
+        run = self.start(request)
+        while not run.done:
+            run.record(
+                self.provider.complete(
+                    self.settings.model,
+                    self.system_prompt,
+                    run.user,
+                    reasoning=self.settings.reasoning,
+                    max_tokens=self.settings.max_tokens,
+                    cache=self.settings.cache,
+                )
             )
-            outcome, problem = self._handle(call, result)
-            result.attempts.append(Attempt(number, call, outcome, problem))
-            result.outcome = _FINAL_OUTCOME[outcome]
-            result.problems = [problem] if problem else []
-            if problem is None:
-                break
-            user = retry_message(request, call.text, problem)
+        return self.finish(run)
 
+    # The steps of ask(), for callers that make the model calls themselves (the batch harness sends every
+    # pending run's next message in one batch, then records the replies).
+
+    def start(self, request: str) -> RequestRun:
+        return RequestRun(self, request)
+
+    def finish(self, run: RequestRun) -> AgentResult:
+        if not run.done:
+            raise ValueError("the request isn't finished yet")
         if self.log_dir is not None:
-            call_log.log_result(result, self.log_dir)
-        return result
+            call_log.log_result(run.result, self.log_dir)
+        return run.result
 
     def _handle(self, call: ProviderResult, result: AgentResult) -> tuple[AttemptOutcome, str | None]:
         """Check one reply and update ``result``. Returns the attempt outcome and the problem, if any."""
@@ -277,3 +276,34 @@ class Assistant:
             script=wrap_change(reply.sql, reply.preview_sql, count, safety.target_table),
         )
         return "ok", None
+
+
+class RequestRun:
+    """One request in progress: the next user message to send, and the attempts so far."""
+
+    def __init__(self, assistant: Assistant, request: str) -> None:
+        self.assistant = assistant
+        self.result = AgentResult(
+            request_id=uuid.uuid4().hex[:12],
+            timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            request=request,
+            settings=assistant.settings,
+            outcome="format_error",
+        )
+        self.user = request_message(request)  # the next message to send while not done
+        self.done = False
+
+    def record(self, call: ProviderResult) -> None:
+        """Check the model's reply to ``self.user``; then either finish or set up the retry message."""
+        if self.done:
+            raise ValueError("the request is already finished")
+        result = self.result
+        outcome, problem = self.assistant._handle(call, result)
+        number = len(result.attempts) + 1
+        result.attempts.append(Attempt(number, call, outcome, problem))
+        result.outcome = _FINAL_OUTCOME[outcome]
+        result.problems = [problem] if problem else []
+        if problem is None or number > self.assistant.settings.retries:
+            self.done = True
+        else:
+            self.user = retry_message(result.request, call.text, problem)

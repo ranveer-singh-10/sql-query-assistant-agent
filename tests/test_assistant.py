@@ -186,3 +186,28 @@ def test_end_to_end_with_live_database():
     assert "42P01" in result.attempts[0].problem  # undefined table, fed back
     assert result.run.rows == [("MID",), ("NTH",), ("STH",)]
     assert "CREATE TABLE locations" in provider.sent[0]["system"]
+
+
+def test_steps_match_ask(fake_db, tmp_path):
+    """Driving the steps by hand (as the batch harness does) gives the same result as ask()."""
+    provider = FakeProvider(BAD_COLUMN, REPORT)
+    a = make(provider, log_dir=tmp_path)
+    run = a.start("List all SKUs")
+    messages = []
+    while not run.done:
+        messages.append(run.user)
+        run.record(provider.complete("m", "SYSTEM", run.user, reasoning="off", max_tokens=1, cache=True))
+    result = a.finish(run)
+    assert result.outcome == "answered" and [x.outcome for x in result.attempts] == ["run_error", "ok"]
+    assert messages[0] == "<request>\nList all SKUs\n</request>" and "<problem>" in messages[1]
+    assert (tmp_path / REQUESTS_FILE).exists()
+
+
+def test_steps_guard_against_misuse(fake_db):
+    a = make(FakeProvider(REPORT))
+    run = a.start("x")
+    with pytest.raises(ValueError, match="isn't finished"):
+        a.finish(run)
+    run.record(a.provider.complete("m", "S", run.user, reasoning="off", max_tokens=1, cache=True))
+    with pytest.raises(ValueError, match="already finished"):
+        run.record(None)
