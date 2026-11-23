@@ -7,6 +7,8 @@ For each request:
     4. Reporting scripts are test-run as agent_reader. Change scripts are never run: they are compiled with
        PREPARE (parse analysis only) to catch errors, their preview SELECT is run to get the row count, and
        code (not the model) wraps the change in BEGIN … ROLLBACK.
+       With ``validate`` off, step 4 touches no database: reports aren't test-run, changes aren't compiled and
+       the preview isn't run (it is shown for the user to run). The guardrails and the wrapper still apply.
     5. If 2–4 fail, the problem is fed back to the model and it tries again, up to ``retries`` times.
 
 Every model call is kept in ``AgentResult.attempts`` and logged, so retries count in the cost.
@@ -63,6 +65,9 @@ class AgentSettings:
     reasoning: Reasoning = "off"
     cache: bool = True
     retries: int = DEFAULT_RETRIES  # 0 turns retries off
+    # Check scripts against the database (test-run reports; compile changes and run their preview). Off is
+    # generation plus guardrails only, as a deployment that never runs generated SQL would be.
+    validate: bool = True
     row_limit: int = DEFAULT_ROW_LIMIT
     max_tokens: int = DEFAULT_MAX_TOKENS
 
@@ -87,7 +92,7 @@ class ChangePackage:
     target_table: str
     change_sql: str
     preview_sql: str
-    preview_count: int
+    preview_count: int | None  # None when scripts aren't checked against the database
     script: str  # preview + change wrapped in BEGIN … ROLLBACK, with COMMIT commented out
 
 
@@ -140,13 +145,17 @@ class AgentResult:
         return {k: sum(getattr(a.call.usage, k) for a in self.attempts) for k in keys}
 
 
-def wrap_change(change_sql: str, preview_sql: str, preview_count: int, target_table: str) -> str:
+def wrap_change(change_sql: str, preview_sql: str, preview_count: int | None, target_table: str) -> str:
     """The change as a script the user can run themselves; as written it rolls back and changes nothing."""
     change = strip_trailing_semicolons(change_sql)
     preview = strip_trailing_semicolons(preview_sql)
-    rows = "row" if preview_count == 1 else "rows"
+    if preview_count is None:
+        heading = f"-- Preview: run this first to see how many rows in {target_table} will be changed (not checked)"
+    else:
+        rows = "row" if preview_count == 1 else "rows"
+        heading = f"-- Preview: {preview_count} {rows} in {target_table} will be changed (checked when generated)"
     return (
-        f"-- Preview: {preview_count} {rows} in {target_table} will be changed (checked when generated)\n"
+        f"{heading}\n"
         f"{preview};\n"
         "\n"
         "BEGIN;\n"
@@ -263,6 +272,8 @@ class Assistant:
             return "unsafe", "\n".join(f"- {p}" for p in safety.problems)
 
         if safety.kind == "report":
+            if not self.settings.validate:
+                return "ok", None
             run = run_report(reply.sql, limit=self.settings.row_limit, conn=self.conn)
             result.run = run
             if not run.ok:
@@ -270,6 +281,15 @@ class Assistant:
             return "ok", None
 
         # Change: never run. Check it compiles, run only the preview, then wrap it for the user
+        if not self.settings.validate:
+            result.change = ChangePackage(
+                target_table=safety.target_table,
+                change_sql=reply.sql,
+                preview_sql=reply.preview_sql,
+                preview_count=None,
+                script=wrap_change(reply.sql, reply.preview_sql, None, safety.target_table),
+            )
+            return "ok", None
         compiled = check_compiles(reply.sql, conn=self.conn)
         if not compiled.ok:
             return "run_error", (

@@ -10,6 +10,7 @@ The columns are fixed, so files from different runs can be concatenated with pan
 from __future__ import annotations
 
 import csv
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -20,7 +21,7 @@ LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
 CALLS_FILE = "agent_calls.csv"
 REQUESTS_FILE = "agent_requests.csv"
 
-SETTING_FIELDS = ["provider", "model", "grounding", "reasoning", "cache", "retries", "row_limit"]
+SETTING_FIELDS = ["provider", "model", "grounding", "reasoning", "cache", "retries", "validate", "row_limit"]
 
 CALL_FIELDS = [
     "request_id", "timestamp", "attempt", *SETTING_FIELDS, "reasoning_native",
@@ -35,9 +36,21 @@ REQUEST_FIELDS = [
 ]
 
 
+def _header(path: Path) -> list[str] | None:
+    if not path.exists() or path.stat().st_size == 0:
+        return None
+    with open(path, newline="", encoding="utf-8") as f:
+        return next(csv.reader(f), None)
+
+
 def _append(path: Path, fields: list[str], rows: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    new_file = not path.exists() or path.stat().st_size == 0
+    header = _header(path)
+    if header is not None and header != fields:
+        # The columns changed (a new setting was added): keep the old file under a dated name, start a new one
+        path.rename(path.with_name(f"{path.stem}-until-{datetime.now().strftime('%Y%m%d-%H%M%S')}{path.suffix}"))
+        header = None
+    new_file = header is None
     with open(path, "a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         if new_file:

@@ -39,6 +39,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--reasoning", choices=REASONING_LEVELS, default="off")
     p.add_argument("--retries", type=int, default=DEFAULT_RETRIES, help="0 turns retries off")
     p.add_argument("--no-cache", action="store_true", help="turn prompt caching off (Anthropic only)")
+    p.add_argument("--no-validate", action="store_true",
+                   help="don't check scripts against the database (no test-run, compile check or preview count)")
     p.add_argument("--rows", type=int, default=DEFAULT_ROW_LIMIT, help="test-run row limit")
     return p.parse_args(argv)
 
@@ -61,6 +63,8 @@ def format_result(result: AgentResult) -> str:
         ))
     elif result.sql:
         out.append(_section("Script", result.sql))
+    if result.outcome == "answered" and result.kind == "report" and result.run is None:
+        out.append(_section("Test-run", "Not run: database checks are off (--no-validate)."))
 
     if result.run and result.run.ok:
         run = result.run
@@ -77,7 +81,7 @@ def format_result(result: AgentResult) -> str:
     out.append(_section(
         "Run details",
         f"{s.provider} {s.model} | grounding {s.grounding} | reasoning {s.reasoning} | "
-        f"cache {'on' if s.cache else 'off'}\n"
+        f"cache {'on' if s.cache else 'off'} | database checks {'on' if s.validate else 'off'}\n"
         f"attempts {len(result.attempts)} (retries used {result.retries_used} of {s.retries}) | "
         f"model time {result.total_latency_s:.1f}s | cost {cost}\n"
         f"tokens: input {usage['input_tokens']}, output {usage['output_tokens']}, "
@@ -98,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
             reasoning=args.reasoning,
             cache=not args.no_cache,
             retries=args.retries,
+            validate=not args.no_validate,
             row_limit=args.rows,
         )
         result = Assistant(settings).ask(args.request)

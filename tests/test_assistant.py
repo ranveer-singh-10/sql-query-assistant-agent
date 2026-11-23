@@ -228,3 +228,29 @@ def test_change_that_doesnt_compile_is_fed_back(fake_db):
     assert [a.outcome for a in result.attempts] == ["run_error", "ok"]
     assert "doesn't compile (SQLSTATE 42P01)" in provider.sent[1]["user"]
     assert result.outcome == "answered" and result.change.preview_count == 3
+
+NO_CHECKS = AgentSettings(provider="anthropic", model="claude-sonnet-5-5", grounding="schema", validate=False)
+
+
+def test_validate_off_touches_no_database(fake_db):
+    report = make(FakeProvider(BAD_COLUMN), NO_CHECKS).ask("x")
+    assert report.outcome == "answered" and report.run is None  # the bad column isn't caught without checks
+    change = make(FakeProvider(CHANGE), NO_CHECKS).ask("y")
+    assert change.outcome == "answered" and change.change.preview_count is None
+    assert "run this first" in change.change.script and "ROLLBACK;" in change.change.script
+    assert fake_db == []
+
+
+def test_validate_off_still_applies_guardrails_and_format_retries(fake_db):
+    result = make(FakeProvider("no tags", UNSAFE, REPORT), NO_CHECKS).ask("x")
+    assert [a.outcome for a in result.attempts] == ["format_error", "unsafe", "ok"]
+    assert fake_db == []
+
+
+def test_log_starts_a_new_file_when_columns_change(fake_db, tmp_path):
+    (tmp_path / REQUESTS_FILE).write_text("request_id,old_column\nabc,1\n", encoding="utf-8")
+    make(FakeProvider(REPORT), log_dir=tmp_path).ask("x")
+    archived = list(tmp_path.glob("agent_requests-until-*.csv"))
+    assert len(archived) == 1 and "old_column" in archived[0].read_text(encoding="utf-8")
+    with open(tmp_path / REQUESTS_FILE, encoding="utf-8") as f:
+        assert next(csv.reader(f)) == REQUEST_FIELDS

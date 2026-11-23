@@ -56,3 +56,11 @@ def test_failure_output():
 def test_unknown_model_is_a_clean_error(capsys):
     assert cli.main(["x", "--model", "mystery-model"]) == 2
     assert "Can't tell which provider" in capsys.readouterr().err
+
+
+def test_no_validate_flag_and_output():
+    assert cli.parse_args(["x", "--no-validate"]).no_validate
+    settings = AgentSettings(provider="openai", model="gpt-6.1-terra", validate=False)
+    text = cli.format_result(result(settings=settings, kind="report",
+                                    reply=AgentReply("answer", sql="SELECT 1", explanation="One.")))
+    assert "Not run: database checks are off" in text and "database checks off" in text
