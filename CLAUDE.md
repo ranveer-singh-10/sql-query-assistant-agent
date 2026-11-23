@@ -122,6 +122,7 @@ Done when: the validator passes on the question set; an experiment runs in real-
 
 ## Phase 4a (Streamlit front end): done
 - [x] Compare up to 3 models side by side on the SQL Query Assistant page (any model in any slot, each with its own settings; run in parallel threads, each with its own database connection; agreement check on test-run rows; spending limit on the combined estimate)
+- [x] Manual scoring: correct / partly correct / wrong + note for every answer (each compare column too), saved append-only to `evals/manual_scores.csv` (committed; latest score per request id counts); optional blind compare (random order, models/costs hidden until all scored); Results page "Manual scores" tab
 Run with `streamlit run app/Home.py` (bound to 127.0.0.1). Pages in `app/app_pages/` (not `pages/`, which triggers Streamlit's old auto-discovery). Logic stays in agent/ and evals/; pages only lay out.
 - [x] `validate` setting (database checks on/off) in agent, CLI, experiment grid and summaries
 - [x] App skeleton: entry point with navigation, `.streamlit/config.toml`, `app/services.py`, Home page (database and API key status, session spend)

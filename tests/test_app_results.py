@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from app import services
@@ -12,6 +13,14 @@ from evals.summarise import load_results, summarise
 ENTRY = "../app/Home.py"
 PILOT_BEFORE_FIX = "pilot-20261123-052645"  # 7/8: one wrong answer
 PILOT_AFTER_FIX = "pilot-20261123-052847"  # 8/8
+
+
+@pytest.fixture(autouse=True)
+def scores_file(monkeypatch, tmp_path):
+    """Manual scores go to a temporary file, never evals/manual_scores.csv."""
+    path = tmp_path / "scores.csv"
+    monkeypatch.setattr(services, "scores_path", lambda: path)
+    return path
 
 
 def open_results():
@@ -67,4 +76,34 @@ def test_combining_runs():
 def test_no_runs_selected():
     at = open_results()
     at.multiselect(key="runs").set_value([]).run()
-    assert "Pick at least one run." in at.info[0].value
+    assert any("Pick at least one run." in i.value for i in at.info)
+
+
+# ---------- Manual scores tab ----------
+
+
+def test_manual_scores_tab_empty():
+    at = open_results()
+    assert any("No manual scores yet" in i.value for i in at.info)
+
+
+def test_manual_scores_tab_summary_and_flagged(scores_file):
+    from agent.assistant import AgentResult, AgentSettings
+    from agent.response import AgentReply
+    from evals.manual_scores import save_score
+
+    def result(rid, model):
+        return AgentResult(rid, "t", f"Request {rid}", AgentSettings("anthropic", model), "answered",
+                           kind="report", reply=AgentReply("answer", sql=f"SELECT {rid}"))
+
+    save_score(result("a", "claude-haiku-5-5"), "correct", path=scores_file)
+    save_score(result("b", "claude-haiku-5-5"), "wrong", "missed inactive items", path=scores_file)
+    save_score(result("c", "claude-sonnet-5-5"), "correct", path=scores_file, blind=True)
+    at = open_results()
+    assert next(m for m in at.metric if m.label == "Answers scored").value == "3"
+    table = next(df.value for df in at.dataframe if "share_correct" in df.value.columns)
+    assert len(table) == 2
+    flagged = [e for e in at.expander if e.label.startswith("Wrong · claude-haiku-5-5")]
+    assert len(flagged) == 1
+    assert any("missed inactive items" in m.value for m in at.markdown)
+    assert any("1 of 3 answers were scored blind" in c.value for c in at.caption)
