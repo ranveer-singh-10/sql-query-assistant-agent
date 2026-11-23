@@ -49,8 +49,8 @@ def wilson(k: int, n: int) -> tuple[float, float]:
 
 def _setting(row: pd.Series) -> str:
     cache = "cache on" if str(row["cache"]) in ("True", "true", "1") else "cache off"
-    return (f"{row['model']} | {row['grounding']} | reasoning {row['reasoning']} | "
-            f"retries {row['retries']} | {cache} | {row['mode']}")
+    return (f"{row['model']} · {row['grounding']} · reasoning {row['reasoning']} · "
+            f"retries {row['retries']} · {cache} · {row['mode']}")
 
 
 def summarise(df: pd.DataFrame) -> pd.DataFrame:
