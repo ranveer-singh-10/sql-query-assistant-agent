@@ -9,7 +9,7 @@
 
 anthropic:
   source_url: https://platform.claude.com/docs/en/about-claude/pricing
-  last_checked: 2026-11-22
+  last_checked: 2026-11-23
   # Cache writes cost input price x multiplier: 5 minute TTL (the default) and 1 hour TTL
   cache_write_multiplier: 1.25
   cache_write_1h_multiplier: 2.0
@@ -31,10 +31,11 @@ anthropic:
 
 openai:
   source_url: https://developers.openai.com/api/docs/pricing
-  last_checked: 2026-11-13
-  # 30 minute cache rate. 12 hour writes cost 2x, but usage doesn't say which TTL was used
+  last_checked: 2026-11-23
+  # Cache writes: 30 minute retention 1.25x input, 12 hour retention 2.5x input. Usage doesn't say which
+  # retention was used, so all writes are costed at the 30 minute rate (the default).
   cache_write_multiplier: 1.25
-  cache_write_1h_multiplier: 2.0
+  cache_write_1h_multiplier: 2.5
   batch_discount: 0.5
   models:
     gpt-6-astra:
