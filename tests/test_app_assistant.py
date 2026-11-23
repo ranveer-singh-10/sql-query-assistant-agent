@@ -49,9 +49,10 @@ class FakeProvider:
 
 
 @pytest.fixture
-def fake(monkeypatch):
-    """Patch everything that would reach a model or the database."""
-    state = {"provider": None, "db_calls": [], "compiled": []}
+def fake(monkeypatch, tmp_path):
+    """Patch everything that would reach a model or the database, and save manual scores to a temporary file."""
+    state = {"provider": None, "db_calls": [], "compiled": [], "scores": tmp_path / "scores.csv"}
+    monkeypatch.setattr(services, "scores_path", lambda: state["scores"])
 
     def use(*replies, fail_models=()):
         state["provider"] = FakeProvider(replies, fail_models)
@@ -235,3 +236,93 @@ def test_agreement_verdicts():
     refused = AgentResult("id", "t", "r", AgentSettings("anthropic", "m"), "refused")
     assert services.agreement({"A": base, "B": wider, "C": other, "D": refused}) == [
         ("A", "B", "B has extra columns"), ("A", "C", "different"), ("B", "C", "different")]
+
+
+# ---------- Manual scoring ----------
+
+
+def score_radios(at):
+    return [r for r in at.radio if str(r.key).startswith("score-")]
+
+
+def submit(at, label_start):
+    next(b for b in at.button if b.label.startswith(label_start)).click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_score_an_output(fake):
+    from evals.manual_scores import load_scores
+
+    state = fake(REPORT)
+    at = ask(open_page(), "List location codes")
+    radio = score_radios(at)[0]
+    rid = radio.key.removeprefix("score-")
+    radio.set_value("partly_correct")
+    at.text_input(key=f"note-{rid}").input("should sort by code")
+    submit(at, "Save score")
+    saved = load_scores(state["scores"])
+    assert list(saved["score"]) == ["partly_correct"] and list(saved["note"]) == ["should sort by code"]
+    assert saved.loc[0, "model"] == "claude-sonnet-5-5" and saved.loc[0, "sql"] == "SELECT code FROM locations"
+    assert score_radios(at)[0].label == "Your score (saved: Partly correct)"
+
+    score_radios(at)[0].set_value("correct")
+    submit(at, "Update score")
+    assert list(load_scores(state["scores"])["score"]) == ["correct"]  # latest counts
+    assert state["scores"].read_text(encoding="utf-8").count("\n") == 3  # both rows kept
+
+
+def test_score_needs_a_choice(fake):
+    state = fake(REPORT)
+    at = submit(ask(open_page(), "List location codes"), "Save score")
+    assert "Choose a score first." in at.warning[0].value
+    assert not state["scores"].exists()
+
+
+def test_compare_scores_each_column(fake):
+    from evals.manual_scores import load_scores
+
+    state = fake(REPORT)
+    at = compare(open_page(), 2, "List location codes")
+    radios = score_radios(at)
+    assert len(radios) == 2
+    radios[0].set_value("correct")
+    submit(at, "Save score")
+    score_radios(at)[1].set_value("wrong")
+    next(b for b in at.button if b.label == "Save score").click().run()
+    saved = load_scores(state["scores"]).sort_values("lane")
+    assert list(saved["lane"]) == ["A", "B"] and list(saved["score"]) == ["correct", "wrong"]
+
+
+def test_blind_compare_hides_models_until_every_answer_is_scored(fake):
+    from evals.manual_scores import load_scores
+
+    state = fake(REPORT)
+    at = open_page()
+    at.radio(key="lanes").set_value(2).run()
+    at.toggle(key="blind").set_value(True).run()
+    at = ask(at, "List location codes")
+    headers = [h.value for h in at.subheader]
+    assert headers[:2] == ["Answer 1", "Answer 2"] and "Side by side" not in headers
+    assert not any("claude" in h or "gpt" in h for h in headers)
+    assert not [e for e in at.expander if e.label == "Run details"]  # costs could give the model away
+
+    for _ in range(2):
+        next(r for r in score_radios(at) if r.value is None).set_value("correct")
+        next(b for b in at.button if b.label == "Save score").click().run()
+    headers = [h.value for h in at.subheader]
+    assert headers[0].startswith("Answer 1 · ") and "Side by side" in headers  # revealed
+    assert load_scores(state["scores"])["blind"].all()
+
+
+def test_scores_saved_earlier_are_shown(fake):
+    from agent.assistant import AgentResult, AgentSettings
+    from evals.manual_scores import save_score
+
+    state = fake(REPORT)
+    at = ask(open_page(), "List location codes")
+    rid = score_radios(at)[0].key.removeprefix("score-")
+    earlier = AgentResult(rid, "t", "r", AgentSettings("anthropic", "claude-sonnet-5-5"), "answered")
+    save_score(earlier, "wrong", path=state["scores"])
+    fresh = open_page()  # a new session reads scores from the file
+    assert fresh.session_state.scores == {rid: "wrong"}

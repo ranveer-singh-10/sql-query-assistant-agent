@@ -236,3 +236,14 @@ def list_runs(root=None) -> list[RunInfo]:
         runs.append(RunInfo(m["run_id"], m.get("experiment", ""), m.get("mode", ""), m.get("started", ""),
                             m.get("description", ""), rows))
     return sorted(runs, key=lambda r: r.started, reverse=True)
+
+
+# ---------------------------------------------------------------------------
+# Manual scores
+# ---------------------------------------------------------------------------
+
+def scores_path():
+    """Where manual scores are saved (tests point this at a temporary file)."""
+    from evals.manual_scores import SCORES_PATH
+
+    return SCORES_PATH

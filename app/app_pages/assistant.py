@@ -1,3 +1,4 @@
+import random
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pandas as pd
@@ -9,6 +10,7 @@ from agent.grounding import GROUNDING_LEVELS
 from app import services
 from app.services import LaneError
 from db.connection import MissingSetting
+from evals.manual_scores import SCORES, latest_scores, save_score
 
 EXAMPLES = [
     "How many active items are there in each category?",
@@ -31,7 +33,9 @@ LANE_DEFAULTS = ["claude-sonnet-5-5", "gpt-6.1-terra", "claude-haiku-5-5"]
 
 
 st.session_state.setdefault("spent", 0.0)
-st.session_state.setdefault("history", [])  # newest first: {"request": str, "lanes": {letter: result}}
+st.session_state.setdefault("history", [])  # newest first: {"request", "lanes": {letter: result}, "blind", "order"}
+if "scores" not in st.session_state:  # request id -> score value, including scores saved in earlier sessions
+    st.session_state.scores = latest_scores(services.scores_path())
 
 
 def use_example():
@@ -90,6 +94,13 @@ with st.sidebar:
         else:
             with st.expander(f"Model {LETTERS[i]}", expanded=True):
                 lanes[LETTERS[i]] = lane_settings(i)
+    blind = False
+    if n_lanes > 1:
+        blind = st.toggle(
+            "Hide model names until scored", value=False, key="blind",
+            help="Blind scoring: the answers are shown in a random order as Answer 1, 2, 3, with model names, "
+                 "costs and the comparison hidden until you've scored every answer.",
+        )
     st.divider()
     budget = services.session_budget()
     spent = st.session_state.spent
@@ -181,10 +192,12 @@ def run_parallel(text: str) -> dict[str, AgentResult | LaneError]:
                     model = lanes[letter].model
                     try:
                         out[letter] = future.result()
-                        st.write(f"{letter} · {model}: {HEADINGS[out[letter].outcome][1].lower()}")
+                        done = HEADINGS[out[letter].outcome][1].lower()
                     except Exception as exc:  # one provider failing doesn't stop the others
                         out[letter] = LaneError(lanes[letter], f"{type(exc).__name__}: {exc}")
-                        st.write(f"{letter} · {model}: the model provider returned an error")
+                        done = "the model provider returned an error"
+                    # Blind scoring: don't say which model finished, or in what order
+                    st.write(f"{len(out)} of {len(lanes)} answers finished" if blind else f"{letter} · {model}: {done}")
             status.update(label=f"{len(lanes)} models finished", state="complete", expanded=False)
     finally:
         for conn in conns:
@@ -204,7 +217,11 @@ if submitted:
             results = None
         if results:
             st.session_state.spent += sum(getattr(r, "total_cost", None) or 0.0 for r in results.values())
-            st.session_state.history.insert(0, {"request": request, "lanes": results})
+            order = list(results)
+            if blind and len(results) > 1:
+                random.shuffle(order)
+            st.session_state.history.insert(
+                0, {"request": request, "lanes": results, "blind": blind and len(results) > 1, "order": order})
             st.rerun()  # refresh the spend shown in the sidebar
 
 # ---------------------------------------------------------------------------
@@ -217,7 +234,28 @@ def settings_line(s: AgentSettings) -> str:
             f"cache {'on' if s.cache else 'off'} · database checks {'on' if s.validate else 'off'}")
 
 
-def show(result: AgentResult | LaneError, key: str) -> None:
+def score_form(result: AgentResult, lane: str, blind: bool) -> None:
+    """Your own judgement of this output, saved to evals/manual_scores.csv. Scoring again replaces it."""
+    rid = result.request_id
+    current = st.session_state.scores.get(rid)
+    with st.form(f"score-form-{rid}"):
+        choice = st.radio(
+            "Your score" if current is None else f"Your score (saved: {SCORES[current]})",
+            list(SCORES), format_func=SCORES.get, horizontal=True, key=f"score-{rid}",
+            index=None if current is None else list(SCORES).index(current),
+        )
+        note = st.text_input("Note (optional)", key=f"note-{rid}",
+                             placeholder="e.g. should use the current policy view")
+        if st.form_submit_button("Save score" if current is None else "Update score", icon=":material/rate_review:"):
+            if choice is None:
+                st.warning("Choose a score first.")
+            else:
+                save_score(result, choice, note or "", lane=lane, blind=blind, path=services.scores_path())
+                st.session_state.scores[rid] = choice
+                st.rerun()
+
+
+def show(result: AgentResult | LaneError, key: str, *, blind: bool = False, hide_details: bool = False) -> None:
     if isinstance(result, LaneError):
         st.error(f"The model provider returned an error.\n\n{result.message}")
         return
@@ -256,6 +294,10 @@ def show(result: AgentResult | LaneError, key: str) -> None:
     if result.problems:
         st.markdown("**Problem**")
         st.code("\n".join(result.problems), language=None)
+
+    score_form(result, key, blind)
+    if hide_details:
+        return
 
     with st.expander("Run details"):
         usage = result.total_usage()
@@ -308,16 +350,30 @@ def comparison_table(results: dict[str, AgentResult | LaneError]) -> pd.DataFram
 
 history = st.session_state.history
 if history:
-    latest = history[0]["lanes"]
+    entry = history[0]
+    latest = entry["lanes"]
+    blind_entry = entry.get("blind", False)
+    order = entry.get("order", list(latest))
+    all_scored = all(isinstance(r, LaneError) or r.request_id in st.session_state.scores for r in latest.values())
+    hidden = blind_entry and not all_scored
     if len(latest) == 1:
         show(latest["A"], "A")
     else:
+        if hidden:
+            st.info("Blind scoring: the answers are in a random order, and model names, costs and the comparison "
+                    "stay hidden until you've scored every answer.", icon=":material/visibility_off:")
         cols = st.columns(len(latest), gap="medium")
-        for col, (letter, r) in zip(cols, latest.items()):
+        for col, (position, letter) in zip(cols, enumerate(order, start=1)):
+            r = latest[letter]
             with col:
-                st.subheader(f"{letter} · {r.settings.model}")
-                st.caption(settings_line(r.settings))
-                show(r, letter)
+                if hidden:
+                    st.subheader(f"Answer {position}")
+                else:
+                    prefix = f"Answer {position} · " if blind_entry else ""
+                    st.subheader(f"{prefix}{letter} · {r.settings.model}")
+                    st.caption(settings_line(r.settings))
+                show(r, letter, blind=blind_entry, hide_details=hidden)
+    if len(latest) > 1 and not hidden:
         st.subheader("Side by side")
         st.dataframe(comparison_table(latest), hide_index=True,
                      column_config={"Cost (USD)": st.column_config.NumberColumn(format="$%.5f"),
@@ -342,6 +398,9 @@ if history:
                     "Request": h["request"],
                     "Models": ", ".join(f"{k} · {r.settings.model}" for k, r in h["lanes"].items()),
                     "Outcomes": ", ".join(f"{k}: {r.outcome}" for k, r in h["lanes"].items()),
+                    "Your scores": ", ".join(
+                        f"{k}: {SCORES[st.session_state.scores[r.request_id]]}" for k, r in h["lanes"].items()
+                        if not isinstance(r, LaneError) and r.request_id in st.session_state.scores) or "–",
                     "Cost (USD)": sum(getattr(r, "total_cost", None) or 0.0 for r in h["lanes"].values()),
                 } for h in history[1:]]),
                 hide_index=True,
