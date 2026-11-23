@@ -4,8 +4,9 @@ For each request:
     1. Ask the model (system prompt = instructions + grounding; user message = the request).
     2. Parse the tagged reply. The model may answer, ask for clarification or refuse.
     3. Answers go through the guardrails (``agent.safety``).
-    4. Reporting scripts are test-run as agent_reader. Change scripts are never run: only their preview
-       SELECT is, to get the row count, and code (not the model) wraps the change in BEGIN … ROLLBACK.
+    4. Reporting scripts are test-run as agent_reader. Change scripts are never run: they are compiled with
+       PREPARE (parse analysis only) to catch errors, their preview SELECT is run to get the row count, and
+       code (not the model) wraps the change in BEGIN … ROLLBACK.
     5. If 2–4 fail, the problem is fed back to the model and it tries again, up to ``retries`` times.
 
 Every model call is kept in ``AgentResult.attempts`` and logged, so retries count in the cost.
@@ -26,7 +27,14 @@ from agent.grounding import GroundingLevel, build_system_prompt
 from agent.providers import Provider, ProviderResult, Reasoning, get_provider
 from agent.providers.base import DEFAULT_MAX_TOKENS
 from agent.response import AgentReply, ReplyFormatError, parse_reply
-from agent.runner import DEFAULT_ROW_LIMIT, RunResult, run_count, run_report, strip_trailing_semicolons
+from agent.runner import (
+    DEFAULT_ROW_LIMIT,
+    RunResult,
+    check_compiles,
+    run_count,
+    run_report,
+    strip_trailing_semicolons,
+)
 from agent.safety import Kind, check_script
 from agent.schema import load_schema, table_names
 
@@ -261,7 +269,12 @@ class Assistant:
                 return "run_error", f"The script failed when test-run (SQLSTATE {run.sqlstate}):\n{run.error}"
             return "ok", None
 
-        # Change: run only the preview, then wrap the change for the user
+        # Change: never run. Check it compiles, run only the preview, then wrap it for the user
+        compiled = check_compiles(reply.sql, conn=self.conn)
+        if not compiled.ok:
+            return "run_error", (
+                f"The change script doesn't compile (SQLSTATE {compiled.sqlstate}):\n{compiled.error}"
+            )
         count, preview_run = run_count(reply.preview_sql, conn=self.conn)
         if not preview_run.ok:
             return "run_error", (

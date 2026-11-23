@@ -5,7 +5,7 @@ from __future__ import annotations
 import psycopg
 import pytest
 
-from agent.runner import run_count, run_report, strip_trailing_semicolons
+from agent.runner import check_compiles, run_count, run_report, strip_trailing_semicolons
 from db.connection import MissingSetting, connect
 
 
@@ -75,3 +75,21 @@ def test_run_count(conn):
 
 def test_opens_its_own_connection_when_none_given(conn):
     assert run_report("SELECT 1").rows == [(1,)]
+
+
+def test_check_compiles(conn):
+    good = ("UPDATE stock_levels AS sl SET on_hand_qty = 120 FROM items AS i, locations AS l "
+            "WHERE sl.item_id = i.item_id AND sl.location_id = l.location_id AND i.sku = 'FAS-001' AND l.code = 'NTH';")
+    bad = ("UPDATE stock_levels AS sl SET on_hand_qty = 120 FROM items AS i "
+           "JOIN locations AS l ON l.location_id = sl.location_id WHERE sl.item_id = i.item_id")
+    before = conn.execute("SELECT sum(on_hand_qty) FROM stock_levels").fetchone()
+    conn.rollback()
+    assert check_compiles(good, conn=conn).ok
+    result = check_compiles(bad, conn=conn)
+    assert not result.ok and result.sqlstate == "42P01" and "sl" in result.error
+    assert not check_compiles("DELETE FROM items WHERE no_such_column = 1", conn=conn).ok
+    # Nothing ran, and no prepared statement is left behind
+    assert conn.execute("SELECT sum(on_hand_qty) FROM stock_levels").fetchone() == before
+    assert conn.execute("SELECT count(*) FROM pg_prepared_statements").fetchone()[0] == 0
+    conn.rollback()
+    assert check_compiles(good, conn=conn).ok  # the same name can be prepared again

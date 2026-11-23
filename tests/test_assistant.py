@@ -63,8 +63,14 @@ def fake_db(monkeypatch):
             return None, RunResult(ok=True, columns=["sku"], rows=[("FAS-001",)])
         return 3, RunResult(ok=True, columns=["count"], rows=[(3,)])
 
+    def check_compiles(sql, *, conn):
+        if "JOIN locations" in sql:
+            return RunResult(ok=False, error='invalid reference to FROM-clause entry for table "sl"', sqlstate="42P01")
+        return RunResult(ok=True)
+
     monkeypatch.setattr(assistant_module, "run_report", run_report)
     monkeypatch.setattr(assistant_module, "run_count", run_count)
+    monkeypatch.setattr(assistant_module, "check_compiles", check_compiles)
     return ran
 
 
@@ -211,3 +217,14 @@ def test_steps_guard_against_misuse(fake_db):
     run.record(a.provider.complete("m", "S", run.user, reasoning="off", max_tokens=1, cache=True))
     with pytest.raises(ValueError, match="already finished"):
         run.record(None)
+
+
+def test_change_that_doesnt_compile_is_fed_back(fake_db):
+    bad = CHANGE.replace("UPDATE stock_levels SET on_hand_qty = 0 WHERE item_id = 1;",
+                         "UPDATE stock_levels sl SET on_hand_qty = 0 FROM items i JOIN locations l "
+                         "ON l.location_id = sl.location_id WHERE sl.item_id = i.item_id;")
+    provider = FakeProvider(bad, CHANGE)
+    result = make(provider).ask("Zero item 1's stock")
+    assert [a.outcome for a in result.attempts] == ["run_error", "ok"]
+    assert "doesn't compile (SQLSTATE 42P01)" in provider.sent[1]["user"]
+    assert result.outcome == "answered" and result.change.preview_count == 3

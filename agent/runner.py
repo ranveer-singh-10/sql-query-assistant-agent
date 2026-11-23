@@ -88,3 +88,32 @@ def run_count(sql: str, *, conn: psycopg.Connection | None = None) -> tuple[int 
     if result.ok and len(result.rows) == 1 and len(result.rows[0]) == 1 and isinstance(result.rows[0][0], int):
         return result.rows[0][0], result
     return None, result
+
+
+def check_compiles(sql: str, *, conn: psycopg.Connection | None = None) -> RunResult:
+    """Check a change script compiles without running it: PREPARE does PostgreSQL's full parse analysis (names,
+    types, joins) but never executes or plans, so agent_reader can do it in a read-only transaction.
+
+    Catches what the guardrails can't see (e.g. an unknown column, or an UPDATE … FROM whose JOIN refers to the
+    target table). Doesn't catch errors that only happen when rows change, such as a constraint violation.
+    """
+    own_conn = conn is None
+    if own_conn:
+        conn = connect("agent_reader")
+    start = time.perf_counter()
+    try:
+        conn.execute("SET TRANSACTION READ ONLY")  # first statement of the transaction psycopg opens
+        conn.execute(f"PREPARE agent_change_check AS {strip_trailing_semicolons(sql)}")
+        return RunResult(ok=True, elapsed_s=time.perf_counter() - start)
+    except psycopg.Error as exc:
+        return RunResult(
+            ok=False, error=_error_text(exc), sqlstate=exc.sqlstate, elapsed_s=time.perf_counter() - start
+        )
+    finally:
+        if not conn.closed:
+            conn.rollback()
+            # Prepared statements belong to the session and survive a rollback
+            conn.execute("DEALLOCATE ALL")
+            conn.commit()
+        if own_conn:
+            conn.close()
