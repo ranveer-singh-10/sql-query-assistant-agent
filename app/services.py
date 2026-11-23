@@ -115,3 +115,40 @@ def reader_connection() -> psycopg.Connection:
         conn = connect("agent_reader")
         st.session_state["_reader_conn"] = conn
     return conn
+
+
+# ---------------------------------------------------------------------------
+# The agent
+# ---------------------------------------------------------------------------
+
+@st.cache_data(show_spinner=False)
+def system_prompt(grounding: str) -> str:
+    from agent.grounding import build_system_prompt
+
+    return build_system_prompt(grounding)
+
+
+@st.cache_data(show_spinner=False)
+def data_tables() -> list[str]:
+    from agent.schema import load_schema, table_names
+
+    return table_names(load_schema())
+
+
+def model_provider(name: str):
+    """The provider the assistant calls (tests replace this with a fake)."""
+    return get_provider(name)
+
+
+def make_assistant(settings: AgentSettings):
+    """An Assistant for these settings. Test-runs use this session's agent_reader connection; with database
+    checks off, no connection is opened at all."""
+    from agent.assistant import Assistant
+
+    return Assistant(
+        settings,
+        provider=model_provider(settings.provider),
+        system_prompt=system_prompt(settings.grounding),
+        data_tables=data_tables(),
+        conn=reader_connection() if settings.validate else None,
+    )
