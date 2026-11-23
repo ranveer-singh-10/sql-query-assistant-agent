@@ -1,0 +1,126 @@
+scored_at,request_id,request,lane,blind,provider,model,grounding,reasoning,cache,retries,validate,outcome,kind,sql,total_cost,latency_s,score,note
+2026-11-23T20:35:22+00:00,0fbfe2cbd325,i want all items along with stock and 12 month forecast and cost,B,False,anthropic,claude-haiku-5-5,full,off,True,2,False,answered,report,"WITH latest_run AS (
+    SELECT run_id
+    FROM forecast_runs
+    ORDER BY created_at DESC, run_id DESC
+    LIMIT 1
+),
+forecast_12m AS (
+    SELECT f.item_id,
+           f.location_id,
+           SUM(f.forecast_qty) AS forecast_12m_qty
+    FROM forecasts f
+    JOIN latest_run lr ON lr.run_id = f.run_id
+    GROUP BY f.item_id, f.location_id
+)
+SELECT i.item_id,
+       i.sku AS sku,
+       i.name AS item_name,
+       i.category AS category,
+       l.code AS location_code,
+       COALESCE(sl.on_hand_qty, 0) AS stock_on_hand,
+       i.unit_cost AS unit_cost,
+       ROUND(COALESCE(sl.on_hand_qty, 0) * i.unit_cost, 2) AS stock_value_at_cost,
+       COALESCE(fc.forecast_12m_qty, 0) AS forecast_12m_qty,
+       ROUND(COALESCE(fc.forecast_12m_qty, 0) * i.unit_cost, 2) AS forecast_12m_value_at_cost
+FROM items i
+CROSS JOIN locations l
+LEFT JOIN stock_levels sl
+       ON sl.item_id = i.item_id AND sl.location_id = l.location_id
+LEFT JOIN forecast_12m fc
+       ON fc.item_id = i.item_id AND fc.location_id = l.location_id
+WHERE i.is_active
+ORDER BY i.sku, l.code;",0.0012078,6.131,partly_correct,no time fencing
+2026-11-23T20:36:35+00:00,eac003933926,i want all items along with stock and 12 month forecast and cost,A,False,openai,gpt-6-luna,full,off,True,2,False,answered,report,"WITH latest_forecast_run AS (
+    SELECT fr.run_id
+    FROM forecast_runs AS fr
+    WHERE fr.horizon_months = 12
+      AND fr.history_end_date = DATE '2025-12-31'
+    ORDER BY fr.created_at DESC, fr.run_id DESC
+    LIMIT 1
+),
+forecast_totals AS (
+    SELECT
+        f.item_id,
+        SUM(f.forecast_qty) AS forecast_12_month_qty
+    FROM forecasts AS f
+    JOIN latest_forecast_run AS lfr
+      ON lfr.run_id = f.run_id
+    WHERE f.month_start >= DATE '2026-01-01'
+      AND f.month_start < DATE '2027-01-01'
+    GROUP BY f.item_id
+)
+SELECT
+    i.item_id AS item_id,
+    i.sku AS sku,
+    i.name AS item_name,
+    i.category AS category,
+    i.unit_cost AS unit_cost,
+    sl.on_hand_qty AS on_hand_stock,
+    ft.forecast_12_month_qty AS forecast_12_month_qty
+FROM items AS i
+LEFT JOIN stock_levels AS sl
+  ON sl.item_id = i.item_id
+LEFT JOIN forecast_totals AS ft
+  ON ft.item_id = i.item_id
+ORDER BY i.sku;",0.0006166750000000001,8.987,partly_correct,"the timeframe is fixed, it should be dynamic"
+2026-11-23T20:41:22+00:00,ee3ee6dda2e8,Which items are below their reorder point at each location?,A,False,anthropic,claude-sonnet-5-5,full,off,True,2,False,answered,report,"SELECT
+    i.sku AS sku,
+    i.name AS item_name,
+    l.code AS location_code,
+    l.name AS location_name,
+    sl.on_hand_qty AS on_hand_qty,
+    p.reorder_point AS reorder_point,
+    p.reorder_point - sl.on_hand_qty AS shortfall_vs_reorder_point
+FROM stock_levels sl
+JOIN current_replenishment_policies p
+  ON p.item_id = sl.item_id
+ AND p.location_id = sl.location_id
+JOIN items i
+  ON i.item_id = sl.item_id
+JOIN locations l
+  ON l.location_id = sl.location_id
+WHERE sl.on_hand_qty < p.reorder_point
+  AND i.is_active
+ORDER BY l.code, shortfall_vs_reorder_point DESC, i.sku;",0.020616,5.29,correct,
+2026-11-23T20:41:24+00:00,597bd75fd442,Which items are below their reorder point at each location?,B,False,openai,gpt-6.1-terra,full,off,True,2,False,answered,report,"SELECT
+    l.code AS location_code,
+    l.name AS location_name,
+    i.sku AS sku,
+    i.name AS item_name,
+    s.on_hand_qty AS on_hand_qty,
+    p.reorder_point AS reorder_point
+FROM stock_levels AS s
+JOIN current_replenishment_policies AS p
+    ON p.item_id = s.item_id AND p.location_id = s.location_id
+JOIN items AS i ON i.item_id = s.item_id
+JOIN locations AS l ON l.location_id = s.location_id
+WHERE s.on_hand_qty < p.reorder_point
+ORDER BY l.code, i.sku;",0.00530175,6.19,correct,
+2026-11-23T20:51:39+00:00,4c80322ff499,"graph the sales and forecast for item ELE-002 at mid
+",A,False,anthropic,claude-sonnet-5-5,full,off,True,2,True,answered,report,"WITH monthly_sales AS (
+    SELECT date_trunc('month', s.sale_date)::date AS month_start,
+           SUM(s.quantity_sold) AS units
+    FROM sales_history s
+    JOIN items i ON i.item_id = s.item_id
+    JOIN locations l ON l.location_id = s.location_id
+    WHERE i.sku = 'ELE-002'
+      AND l.code = 'MID'
+    GROUP BY date_trunc('month', s.sale_date)::date
+),
+monthly_forecast AS (
+    SELECT f.month_start,
+           f.forecast_qty AS units
+    FROM forecasts f
+    JOIN items i ON i.item_id = f.item_id
+    JOIN locations l ON l.location_id = f.location_id
+    WHERE i.sku = 'ELE-002'
+      AND l.code = 'MID'
+      AND f.run_id = (SELECT MAX(r.run_id) FROM forecast_runs r)
+)
+SELECT COALESCE(ms.month_start, mf.month_start) AS ""Month"",
+       ms.units AS ""Actual Units Sold"",
+       mf.units AS ""Forecast Units""
+FROM monthly_sales ms
+FULL OUTER JOIN monthly_forecast mf ON mf.month_start = ms.month_start
+ORDER BY ""Month"";",0.0080092,5.685,correct,
