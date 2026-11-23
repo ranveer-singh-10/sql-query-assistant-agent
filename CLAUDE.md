@@ -125,7 +125,7 @@ Run with `streamlit run app/Home.py` (bound to 127.0.0.1). Pages in `app/app_pag
 - [x] `validate` setting (database checks on/off) in agent, CLI, experiment grid and summaries
 - [x] App skeleton: entry point with navigation, `.streamlit/config.toml`, `app/services.py`, Home page (database and API key status, session spend)
 - [x] SQL Query Assistant page: settings sidebar (incl. "Check scripts against the database"), live progress per attempt, report rows, change preview + wrapped script + .sql download (never run), attempt history, session history, spend cap (`APP_SESSION_BUDGET_USD`, default $0.50)
-- [ ] Results page: run picker, accuracy/cost table, cost vs accuracy chart with CIs and frontier, accuracy by tier, verdicts, wrong answers with SQL
+- [x] Results page: run picker, accuracy/cost table, cost vs accuracy chart with CIs and frontier, accuracy by tier, verdicts, wrong answers with SQL
 - [ ] README, headless check of the running app
 - Phase 4b (after owner business definitions): Add data (fixed parameterised forms as `app_writer`, main database only), Dashboards
 

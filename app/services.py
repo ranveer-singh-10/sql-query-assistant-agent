@@ -152,3 +152,38 @@ def make_assistant(settings: AgentSettings):
         data_tables=data_tables(),
         conn=reader_connection() if settings.validate else None,
     )
+
+
+# ---------------------------------------------------------------------------
+# Evaluation runs
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RunInfo:
+    run_id: str
+    experiment: str
+    mode: str
+    started: str
+    description: str
+    rows: int
+
+
+def list_runs(root=None) -> list[RunInfo]:
+    """Evaluation runs with results, newest first."""
+    import csv
+    import json
+
+    from evals.run import RESULTS_DIR
+
+    root = root or RESULTS_DIR
+    runs = []
+    for d in root.iterdir() if root.exists() else []:
+        results, manifest = d / "results.csv", d / "manifest.json"
+        if not (results.exists() and manifest.exists()):
+            continue
+        m = json.loads(manifest.read_text(encoding="utf-8"))
+        with open(results, encoding="utf-8") as f:
+            rows = sum(1 for _ in csv.DictReader(f))
+        runs.append(RunInfo(m["run_id"], m.get("experiment", ""), m.get("mode", ""), m.get("started", ""),
+                            m.get("description", ""), rows))
+    return sorted(runs, key=lambda r: r.started, reverse=True)
