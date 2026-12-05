@@ -6,6 +6,12 @@ All data is **synthetic**: an inventory database of 50 items, 3 locations and 7 
 
 > Work in progress. The database, the agent, the evaluation harness and the Streamlit app (SQL Query Assistant and Results pages) are in place; data entry and dashboards follow.
 
+## Why this exists
+
+At work I built a SQL assistant agent in Microsoft 365 Copilot that lets customer success managers get queries without writing SQL. On average it makes query writing about twice as fast. That agent runs on company data, so this repo is a public replica: the same idea rebuilt in Python with Claude Code, on a synthetic inventory database.
+
+The main lesson from the real agent shaped this one. A schema tells a model how tables join, but not what business terms mean. In our database a "customer" is mainly represented as a warehouse group, and the agent kept looking in the wrong place until I started a business-definitions file. Here that's the data dictionary, and the experiments measure how much it helps.
+
 ## Setup (Windows, PowerShell)
 
 Needs Python 3.13 and Docker Desktop.
